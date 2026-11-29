@@ -401,12 +401,24 @@ install_arm_compiler()
     sudo rm -rf "${ARM_COMPILER_SRC%_aarch64.tar}"
     tar xf "${ARM_COMPILER_SRC}"
     sudo chown -R ${installer_user} "${ARM_COMPILER_SRC%_aarch64.tar}"
-    sudo mkdir -p ${HPC_PREFIX}/opt
+    # The installer writes into ${HPC_PREFIX}/opt as ${installer_user} (who has sudo rights for
+    # this build anyway; the directory stays 0755, so other users can read but not write it).
+    # Root then adopts the tree only if it holds no setuid/setgid files and nothing owned by
+    # another user.
+    sudo install -d -m 0755 ${HPC_PREFIX}/opt
     sudo chown ${installer_user} ${HPC_PREFIX}/opt
     cd "${ARM_COMPILER_SRC%_aarch64.tar}"
     sudo -u ${installer_user} bash "${ARM_COMPILER_SRC%_aarch64.tar}.sh" -a -i ${HPC_PREFIX}/opt -f && \
 	cd .. && \
 	sudo rm -rf "${ARM_COMPILER_SRC%_aarch64.tar}" || exit 1
+    local unexpected
+    unexpected=$(sudo find ${HPC_PREFIX}/opt -xdev \( -perm /6000 -o \( ! -user ${installer_user} ! -user root \) \) -print 2>/dev/null | head -n 5)
+    if [ -n "${unexpected}" ]
+    then
+	echo "ERROR: ${HPC_PREFIX}/opt has setuid/setgid files or files of other users after the Arm compiler install; not adopting it as root:" 1>&2
+	echo "${unexpected}" 1>&2
+	exit 1
+    fi
     # the rest of the stack is installed by root
     sudo chown -R root:root ${HPC_PREFIX}/opt
     relocate_arm_compiler

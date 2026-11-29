@@ -210,8 +210,9 @@ build_hpc_module()
 
 install_sys_scripts()
 {
-    # shared job log and spool directories, writable by every cluster user (sticky bit)
-    sudo install -d -m 1777 ${PREFIX}/log ${PREFIX}/spooler
+    # job log and spool directories, owned by the user who builds the stack (root when
+    # hpc_build.sh itself runs as root); not writable by other users inside the shared prefix
+    sudo install -d -o "$(id -un)" -m 0755 ${PREFIX}/log ${PREFIX}/spooler
     sudo mkdir -p ${PREFIX}/scripts
     sed s"%XXPREFIXXX%${PREFIX}%g" ../scripts/env_template.sh > /tmp/env.sh
     sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/env.sh
