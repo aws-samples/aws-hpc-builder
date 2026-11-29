@@ -39,14 +39,23 @@ install_netcdf_c()
 	    #--build=${HPC_TARGET} \
 	    #--host=${HPC_TARGET} \
 	    #--target=${HPC_TARGET} \
-    CPPFLAGS=-I${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/include LDFLAGS=-L${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/lib  ../configure --prefix=${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI} \
+    # NetCDF-4 (HDF5 based) support: without it the library cannot open NetCDF-4 files such as
+    # NCAR's WRF benchmark inputs or ERA5 downloads. The stack's HDF5 is built with MPI, so
+    # configure through the MPI C wrapper.
+    if [ "${HPC_MPI}" == "intelmpi" ] && [ "${HPC_COMPILER}" == "icc" ]
+    then
+	NETCDF_C_CC=$(which mpiicc)
+    else
+	NETCDF_C_CC=$(which mpicc)
+    fi
+    CC=${NETCDF_C_CC} CPPFLAGS=-I${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/include LDFLAGS=-L${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/lib  ../configure --prefix=${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI} \
 	    --libdir=${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/lib \
 	    --enable-shared \
 	    --enable-pnetcdf \
 	    --enable-large-file-tests \
 	    --enable-largefile  \
 	    --enable-parallel-tests \
-	    --disable-netcdf-4  \
+	    --enable-hdf5  \
 	    --with-pic \
 	    --disable-doxygen \
 	    --disable-dap

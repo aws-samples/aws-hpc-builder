@@ -46,6 +46,26 @@ check_os_version()
     esac
 }
 
+# Every module of a stack must be built with the stack compiler. With a vendor compiler that
+# lives under ${HPC_PREFIX}/opt, a broken module environment would otherwise fall back to the
+# system gcc without any error.
+check_stack_compiler()
+{
+    case "${HPC_COMPILER}" in
+	"armgcc"|"armclang"|"gcc"|"clang")
+	    local cc_path
+	    cc_path=$(readlink -f "$(command -v ${CC:-gcc})" 2>/dev/null)
+	    if [[ "${cc_path}" != ${HPC_PREFIX}/opt/* ]]
+	    then
+		echo "ERROR: ${HPC_COMPILER} stack, but the C compiler is ${cc_path:-not found} (expected under ${HPC_PREFIX}/opt)." | tee -a ${HPC_BUILD_LOG}
+		echo "       Check the module environment: module avail; module list" | tee -a ${HPC_BUILD_LOG}
+		exit 1
+	    fi
+	    echo "zzz *** $(date) *** Stack compiler: ${cc_path} ($(${CC:-gcc} -dumpversion))" | tee -a ${HPC_BUILD_LOG}
+	    ;;
+    esac
+}
+
 change_workdir()
 {
     mkdir -p ${WORKDIR}
@@ -190,7 +210,8 @@ build_hpc_module()
 
 install_sys_scripts()
 {
-    mkdir -p ${PREFIX}/{log,spooler}
+    # shared job log and spool directories, writable by every cluster user (sticky bit)
+    sudo install -d -m 1777 ${PREFIX}/log ${PREFIX}/spooler
     sudo mkdir -p ${PREFIX}/scripts
     sed s"%XXPREFIXXX%${PREFIX}%g" ../scripts/env_template.sh > /tmp/env.sh
     sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/env.sh
@@ -237,7 +258,7 @@ main()
 {
     if [ ${LIST_MODULE} -eq 1 ]
     then
-	ls modules | grep -v modules.dep | sed "s/.sh//g"
+	ls modules/*.sh | xargs -n1 basename | sed "s/\.sh$//"
 	exit 0
     fi
 
@@ -299,6 +320,7 @@ main()
 
 	source ../scripts/compiler.sh
 	set_compiler_env
+	check_stack_compiler
 	fix_lib_missing
 
 	export PATH=${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/${HPC_TARGET}/bin:${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/bin:${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/usr/local/bin:${PATH}

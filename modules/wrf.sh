@@ -3,8 +3,10 @@
 # Copyright (C) 2022 by Amazon.com, Inc. or its affiliates.  All Rights Reserved.
 
 #WRF_VERSION=git
-WRF_VERSION=${2:-4.5.2}
+WRF_VERSION=${2:-${HPC_WRF_VERSION:-4.6.0}}
 DISABLE_COMPILER_ENV=false
+# shared helpers for WRF, WRFDA and WPS (modules are sourced from the build directory)
+source ../scripts/wrf_common.sh
 
 # 读取命令行新的版本信息后再计算WRF的主要版本等信息
 WRF_MAJOR_VERSION=${WRF_VERSION%%.*}
@@ -62,6 +64,12 @@ download_wrf() {
         if  [ -f ${WRF_SRC} ]
        	then
             return
+	elif [ ${WRF_FORMATED_VERSION} -ge 44 ]
+	then
+	    # Since 4.4 Noah-MP is a git submodule. Only the release asset ships it; the tag
+	    # archive has an empty phys/noahmp.
+	    curl --retry 3 -fL -o "${WRF_SRC}" "https://github.com/wrf-model/WRF/releases/download/v${WRF_VERSION}/v${WRF_VERSION}.tar.gz"
+	    return $?
 	else
             if [ ${WRF_MAJOR_VERSION} -gt 3 ]
 	    then
@@ -79,7 +87,9 @@ check_wrf_config()
 {
     if [ "${SARCH}" == "aarch64" ]
     then
-	export WRF_CONFIG=4
+	# dm+sm (MPI + OpenMP) of the GNU stanza, the one patched for aarch64; picked by its label
+	# because the option numbers change between releases (4 on every WRF 4.x seen so far)
+	export WRF_CONFIG=$(wrf_gnu_menu_choice "" "dm+sm" || echo 4)
     elif [ "${HPC_COMPILER}" == "icc" ]
     then
     	export WRF_CONFIG=16
@@ -272,17 +282,14 @@ install_wrf()
        	sudo rm -rf "${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/WRF-${WRF_VERSION}"
         cd WRF
     else
-       	sudo rm -rf "${WRF_SRC%.tar.gz}" "${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/${WRF_SRC%.tar.gz}"
-        tar xf "${WRF_SRC}"
+       	sudo rm -rf "${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/${WRF_SRC%.tar.gz}"
+	extract_wrf_source "${WRF_SRC}" "${WRF_SRC%.tar.gz}" || exit 1
        	cd "${WRF_SRC%.tar.gz}"
 	# since 4.4, the NoahMP code has been moved to an external repository
 	# https://github.com/wrf-model/WRF/releases/tag/v4.4
 	if [ ${WRF_FORMATED_VERSION} -ge 44 ]
 	then
-	    cd phys
-	    NOAHMP_BRANCH=release-v$(echo ${WRF_VERSION} | awk -F. '{print $1"."$2}')-WRF
-	    git clone --branch ${NOAHMP_BRANCH} https://github.com/NCAR/noahmp.git
-	    cd ..
+	    ensure_noahmp ${WRF_VERSION} || exit 1
 	fi
     fi
 
@@ -301,8 +308,29 @@ install_wrf()
 	exit 1
     fi
 
-    # 默认是 -j 2, 如果有问题,尝试改成 -j 1
-    ./compile em_real >> "${HPC_BUILD_LOG}" 2>&1 || exit 1
+    # WRF 4.4+ compiles reliably in parallel; older releases keep the default (-j 2)
+    if [ ${WRF_FORMATED_VERSION} -ge 44 ]
+    then
+	WRF_COMPILE_JOBS=${WRF_COMPILE_JOBS:-$(( $(nproc) < 20 ? $(nproc) : 20 ))}
+	./compile -j ${WRF_COMPILE_JOBS} em_real >> "${HPC_BUILD_LOG}" 2>&1
+	# A parallel make can stop before tools/registry has written frame/md_calls.m4 ("No rule
+	# to make target 'md_calls.m4'", seen for WRFDA with -j 20). Later passes only compile
+	# what is still missing: one more parallel pass, then a serial one.
+	for jobs in ${WRF_COMPILE_JOBS} 1
+	do
+	    [ -x main/wrf.exe ] && break
+	    echo "zzz *** $(date) *** WRF compile incomplete, resuming with -j ${jobs}" | tee -a "${HPC_BUILD_LOG}"
+	    ./compile -j ${jobs} em_real >> "${HPC_BUILD_LOG}" 2>&1
+	done
+    else
+	./compile em_real >> "${HPC_BUILD_LOG}" 2>&1 || exit 1
+    fi
+    # ./compile does not always return non-zero on failure
+    if [ ! -x main/wrf.exe ] || [ ! -x main/real.exe ]
+    then
+	echo "ERROR: WRF ${WRF_VERSION} build did not produce main/wrf.exe and main/real.exe" 1>&2
+	exit 1
+    fi
     cd ..
 
     if [ "${WRF_VERSION}" == "git" ]

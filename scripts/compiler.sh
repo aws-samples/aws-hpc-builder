@@ -433,7 +433,7 @@ case ${HPC_COMPILER} in
     "armgcc")
         source /etc/profile.d/modules.sh
         #module load mpi/openmpi-${SARCH}
-        export MODULEPATH=${MODULEPATH}:${HPC_PREFIX}/opt/modulefiles
+        export MODULEPATH=${HPC_PREFIX}/opt/modulefiles:${MODULEPATH}
         module load gnu/$(ls ${HPC_PREFIX}/opt/modulefiles/gnu)
         module load armpl/$(ls ${HPC_PREFIX}/opt/moduledeps/gnu/[0-9.]*/armpl)
         #module load $(ls ${HPC_PREFIX}/opt/moduledeps/gnu/[0-9.]*/armpl/[0-9.]*)
@@ -461,7 +461,7 @@ case ${HPC_COMPILER} in
     "armclang")
         source /etc/profile.d/modules.sh
         #module load mpi/openmpi-${SARCH}
-        export MODULEPATH=${MODULEPATH}:${HPC_PREFIX}/opt/modulefiles
+        export MODULEPATH=${HPC_PREFIX}/opt/modulefiles:${MODULEPATH}
 	module load acfl/$(ls ${HPC_PREFIX}/opt/modulefiles/acfl)
 	module load armpl/$(ls ${HPC_PREFIX}/opt/moduledeps/acfl/[0-9.]*/armpl)
         export HPC_TARGET=$(armclang -dumpmachine)
