@@ -1,0 +1,58 @@
+diff -urN WPS.orig/arch/configure.defaults WPS/arch/configure.defaults
+--- WPS.orig/arch/configure.defaults	2026-11-26 22:57:06
++++ WPS/arch/configure.defaults	2026-11-26 22:57:08
+@@ -215,6 +215,30 @@
+ RANLIB              = ranlib 
+ 
+ ########################################################################################################################
++#ARCH    Linux aarch64, gfortran   # serial serial_NO_GRIB2 dmpar dmpar_NO_GRIB2
++#
++COMPRESSION_LIBS    = CONFIGURE_COMP_L
++COMPRESSION_INC     = CONFIGURE_COMP_I
++FDEFS               = CONFIGURE_FDEFS
++SFC                 = gfortran
++SCC                 = gcc
++DM_FC               = mpif90
++DM_CC               = mpicc
++FC                  = CONFIGURE_FC 
++CC                  = CONFIGURE_CC
++LD                  = $(FC)
++FFLAGS              = -ffree-form -O -fconvert=big-endian -frecord-marker=4 -fallow-argument-mismatch -fallow-invalid-boz
++F77FLAGS            = -ffixed-form -O -fconvert=big-endian -frecord-marker=4 -fallow-argument-mismatch -fallow-invalid-boz
++FCCOMPAT            = CONFIGURE_COMPAT_FLAGS
++FCSUFFIX            = 
++FNGFLAGS            = $(FFLAGS)
++LDFLAGS             =
++CFLAGS              =
++CPP                 = cpp -P -traditional
++CPPFLAGS            = -D_UNDERSCORE -DBYTESWAP -DLINUX -DIO_NETCDF -DBIT32 -DNO_SIGNAL CONFIGURE_MPI
++RANLIB              = ranlib 
++
++########################################################################################################################
+ #ARCH    Linux x86_64, PGI compiler  # serial serial_NO_GRIB2 dmpar dmpar_NO_GRIB2
+ #
+ COMPRESSION_LIBS    = CONFIGURE_COMP_L
+diff -urN WPS.orig/arch/preamble WPS/arch/preamble
+--- WPS.orig/arch/preamble	2026-11-26 22:57:06
++++ WPS/arch/preamble	2026-11-26 22:57:08
+@@ -45,7 +45,7 @@
+                         -L$(WRF_DIR)/external/io_grib_share -lio_grib_share \
+                         -L$(WRF_DIR)/external/io_int -lwrfio_int \
+                         -L$(WRF_DIR)/external/io_netcdf -lwrfio_nf \
+-                        -L$(NETCDF)/lib CONFIGURE_NETCDFF_LIB -lnetcdf
++                        -L$(NETCDF)/lib -L$(NETCDF)/lib64 CONFIGURE_NETCDFF_LIB -lnetcdf -lgomp
+ 
+ #### Architecture specific settings ####
+ 
+diff -urN WPS.orig/configure WPS/configure
+--- WPS.orig/configure	2026-11-26 22:57:05
++++ WPS/configure	2026-11-26 22:57:08
+@@ -161,7 +161,7 @@
+   # for 3.6.2 and greater there might be a second library, libnetcdff.a .  Check for this and use
+   # if available
+   NETCDFF=" "
+-  if [ -f "$NETCDF/lib/libnetcdff.a" ] ; then
++  if [ -f "$NETCDF/lib/libnetcdff.a" -o -f "$NETCDF/lib/libnetcdff.so" ] ; then
+     NETCDFF="-lnetcdff"
+   fi
+ else
