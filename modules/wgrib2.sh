@@ -48,7 +48,7 @@ download_wgrib2()
     then
         return
     else
-	curl --retry 3 -JLOk https://www.ftp.cpc.ncep.noaa.gov/wd51we/wgrib2/${WGRIB2_SRC}
+	curl --retry 3 -JLO https://www.ftp.cpc.ncep.noaa.gov/wd51we/wgrib2/${WGRIB2_SRC}
 	return $?
     fi
 }

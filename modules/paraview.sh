@@ -55,7 +55,7 @@ download_paraview() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://www.paraview.org/paraview-downloads/download.php?submit=Download&version=v$(echo ${PARAVIEW_VERSION} | cut -f1,2 -d.)&type=source&os=Sources&downloadFile=ParaView-v${PARAVIEW_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://www.paraview.org/paraview-downloads/download.php?submit=Download&version=v$(echo ${PARAVIEW_VERSION} | cut -f1,2 -d.)&type=source&os=Sources&downloadFile=ParaView-v${PARAVIEW_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

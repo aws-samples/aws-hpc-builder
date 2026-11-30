@@ -47,7 +47,7 @@ download_openmpi() {
     then
         return
     else
-	curl --retry 3 -JLOk "https://download.open-mpi.org/release/open-mpi/v${OPENMPI_VERSION%.*}/${OPENMPI_SRC}"
+	curl --retry 3 -JLO "https://download.open-mpi.org/release/open-mpi/v${OPENMPI_VERSION%.*}/${OPENMPI_SRC}"
 	return $?
     fi
 }

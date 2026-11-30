@@ -437,8 +437,7 @@ install_sys_scripts()
     # hpc_build.sh itself runs as root); not writable by other users inside the shared prefix
     sudo install -d -o "$(id -un)" -m 0755 ${PREFIX}/log ${PREFIX}/spooler
     sudo mkdir -p ${PREFIX}/scripts
-    sed s"%XXPREFIXXX%${PREFIX}%g" ../scripts/env_template.sh > /tmp/env.sh
-    sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/env.sh
+    install_rendered_script ../scripts/env_template.sh ${PREFIX}/scripts/env.sh || exit 1
     sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/compiler.sh
     sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/mpi_settings.sh
     sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/wrf_verify.sh
@@ -448,21 +447,32 @@ install_sys_scripts()
 }
 
 
+# Render a template with PREFIX and install it root-owned. The rendered copy goes to a file
+# that mktemp creates exclusively, so nothing another user put under a fixed /tmp name is
+# ever installed by root.
+install_rendered_script()
+{
+    local tmp rc=0
+    tmp=$(mktemp) || return 1
+    sed s"%XXPREFIXXX%${PREFIX}%g" "$1" > "${tmp}" && \
+	sudo install -m 755 -o root -g root -D "${tmp}" "$2" || rc=1
+    rm -f "${tmp}"
+    [ ${rc} -eq 0 ] || echo "ERROR: could not install $2" 1>&2
+    return ${rc}
+}
+
 install_module_script()
 {
     if [ -f ../scripts/submit_${module}_${SARCH}_template.${1} ]
     then
-	sed s"%XXPREFIXXX%${PREFIX}%g" ../scripts/submit_${module}_${SARCH}_template.${1} > /tmp/submit_${module}_${SARCH}.${1}
-	sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/submit_${module}_${SARCH}.${1}
+	install_rendered_script ../scripts/submit_${module}_${SARCH}_template.${1} ${PREFIX}/scripts/submit_${module}_${SARCH}.${1} || exit 1
     fi
 
     if [ -f ../scripts/submit_${module}_template.${1} ]
     then
-	sed s"%XXPREFIXXX%${PREFIX}%g" ../scripts/submit_${module}_template.${1} > /tmp/submit_${module}.${1}
-	sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/submit_${module}.${1}
+	install_rendered_script ../scripts/submit_${module}_template.${1} ${PREFIX}/scripts/submit_${module}.${1} || exit 1
     fi
 }
-
 check_and_uninstall_gcc10()
 {
     if [ ${GCC10_INSTALLED} -eq 1 ] && ([ "${HPC_COMPILER}" == "clang" ] ||  [ "${HPC_COMPILER}" == "armclang" ] || [ "${HPC_COMPILER}" == "amdclang" ])
@@ -559,6 +569,8 @@ main()
 	then
 	    export LD_LIBRARY_PATH=/opt/amazon/efa/lib64:${LD_LIBRARY_PATH}
 	fi
+	# only absolute entries (an empty one would mean the current directory)
+	export LD_LIBRARY_PATH=$(printf '%s' "${LD_LIBRARY_PATH}" | tr ':' '\n' | grep '^/' | paste -sd: -)
 
 	build_hpc_module ${MODULES} ${TARGET_MODULE_VERSION}
     fi
@@ -645,7 +657,14 @@ while getopts 'p:c:m:M:i:lLh' OPT; do
         p) PREFIX="$OPTARG";;
 	c) HPC_USE_VENDOR_COMPILER=false; HPC_COMPILER="$OPTARG";;
         i) HPC_MPI="$OPTARG";;
-        m) HPC_MODULE="$OPTARG";;
+        m) HPC_MODULE="$OPTARG"
+	   # the module name becomes file names and is sourced: only names of shipped modules
+	   if [[ ! "${HPC_MODULE}" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*$ ]] || [ ! -f "$(dirname "$0")/modules/${HPC_MODULE}.sh" ]
+	   then
+	       echo "Unknown module: ${HPC_MODULE} (see ./hpc_build.sh -l)"
+	       exit 1
+	   fi
+	   ;;
         M) MODULE_VERSION="$OPTARG";;
 	l) LIST_MODULE=1;;
 	L) LIST_INSTALLED=1;;

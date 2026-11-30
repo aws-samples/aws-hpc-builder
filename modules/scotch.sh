@@ -57,7 +57,7 @@ download_scotch() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/live-clones/scotch/archive/refs/tags/v${SCOTCH_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/live-clones/scotch/archive/refs/tags/v${SCOTCH_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

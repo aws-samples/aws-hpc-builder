@@ -349,6 +349,30 @@ else
 fi
 
 echo "=== SHARED LIBRARIES ==="
+declare -A root_only_checked=()
+# 0 when the path, its target and all their parent directories belong to root and are not
+# group/world writable; a world-writable directory (not file) with the sticky bit is accepted,
+# since nobody but root can rename or replace root's entries in it
+root_only_path() {
+    local p d uid mode target
+    target=$(readlink -f -- "$1") || return 1
+    for p in "$1" "${target}"; do
+        d=${p}
+        while :; do
+            if [[ -z "${root_only_checked[${d}]+x}" ]]; then
+                read -r uid mode < <(stat -c '%u %A' -- "${d}" 2>/dev/null) || return 1
+                # a symlink's own mode is always lrwxrwxrwx; only its owner matters
+                if [[ "${uid}" != 0 ]] || { [[ "${mode:0:1}" != l ]] && ! [[ "${mode:0:1}" == d && "${mode:9:1}" == t ]] &&
+                                             [[ "${mode:5:1}" == w || "${mode:8:1}" == w ]]; }; then
+                    return 1
+                fi
+                root_only_checked[${d}]=1
+            fi
+            [[ "${d}" == / ]] && break
+            d=$(dirname -- "${d}")
+        done
+    done
+}
 allowed_lib() {
     case "$1" in
         "${PREFIX}"/*|/lib64/*|/usr/lib64/*|/lib/*|/usr/lib/*|/opt/amazon/efa/*) return 0 ;;
@@ -365,8 +389,16 @@ for exe in "${programs[@]}"; do
     fi
     bad=$(awk '/=> \// {print $3}' <<< "${out}" | while read -r lib; do allowed_lib "${lib}" || echo "${lib}"; done)
     forbidden=$(grep -E '/home/|/opt/amazon/openmpi|/tmp/' <<< "${out}" || true)
-    if [[ -n "${bad}${forbidden}" ]]; then
-        fail "${name}: libraries outside PREFIX and the OS image: ${bad} ${forbidden}"
+    # A library found through an empty or relative LD_LIBRARY_PATH entry (the current
+    # directory) is printed without "=> /path"; every dependency must resolve to an absolute path.
+    unattributed=$(awk '/not a dynamic executable|statically linked/ {next} $1 !~ /^linux-vdso/ && $1 !~ /^\// && !/=> \// {print $1}' <<< "${out}" | tr '\n' ' ')
+    # and nobody but root may be able to replace them: check the path as printed (a symlink),
+    # the file it resolves to and every directory above both; a path that cannot be checked counts
+    writable=$(awk '/=> \// {print $3} $1 ~ /^\// {print $1}' <<< "${out}" | sort -u | while read -r lib; do
+        root_only_path "${lib}" || echo "${lib}"
+    done | tr '\n' ' ')
+    if [[ -n "${bad}${forbidden}${unattributed}${writable}" ]]; then
+        fail "${name}: libraries outside PREFIX and the OS image: ${bad} ${forbidden}${unattributed:+ not resolved to an absolute path: ${unattributed}}${writable:+ writable by non-root users: ${writable}}"
     else
         pass "${name}: all libraries from PREFIX, the OS image or /opt/amazon/efa"
     fi

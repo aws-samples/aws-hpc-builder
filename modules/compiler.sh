@@ -274,7 +274,7 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk "https://developer.arm.com/-/media/Files/downloads/hpc/arm-compiler-for-linux/$(echo ${ARM_COMPILER_VERSION} | tr '.' '-')/${ARM_COMPILER_SRC}"
+		curl --retry 3 -JLO "https://developer.arm.com/-/media/Files/downloads/hpc/arm-compiler-for-linux/$(echo ${ARM_COMPILER_VERSION} | tr '.' '-')/${ARM_COMPILER_SRC}"
 		return $?
 	    fi
 	    ;;
@@ -289,8 +289,8 @@ download_compiler() {
 
 	    if [ ! -f ${INTEL_COMPILER_SRC} ]
             then
-		#curl --retry 3 -JLOk "${INTEL_DOWNLOAD_BASE_URL}/${INTEL_COMPILER_DL_ID}/${INTEL_COMPILER_SRC}"
-		curl --retry 3 -JLOk "https://aws-hpc-builder.s3.amazonaws.com/project/src/${INTEL_COMPILER_SRC}"
+		#curl --retry 3 -JLO "${INTEL_DOWNLOAD_BASE_URL}/${INTEL_COMPILER_DL_ID}/${INTEL_COMPILER_SRC}"
+		curl --retry 3 -JLO "https://aws-hpc-builder.s3.amazonaws.com/project/src/${INTEL_COMPILER_SRC}"
 		result=$?
 		if [ ${result} -ne 0 ]
 		then
@@ -301,8 +301,8 @@ download_compiler() {
 	    then
 		return
 	    else
-		#curl --retry 3 -JLOk "${INTEL_DOWNLOAD_BASE_URL}/${INTEL_HPC_COMPILER_DL_ID}/${INTEL_HPC_COMPILER_SRC}"
-		curl --retry 3 -JLOk "https://aws-hpc-builder.s3.amazonaws.com/project/src/${INTEL_HPC_COMPILER_SRC}"
+		#curl --retry 3 -JLO "${INTEL_DOWNLOAD_BASE_URL}/${INTEL_HPC_COMPILER_DL_ID}/${INTEL_HPC_COMPILER_SRC}"
+		curl --retry 3 -JLO "https://aws-hpc-builder.s3.amazonaws.com/project/src/${INTEL_HPC_COMPILER_SRC}"
 		return $?
 	    fi
 	    ;;
@@ -310,9 +310,9 @@ download_compiler() {
 	    if [ ! -f ${AMD_COMPILER_SRC} ]
 	    then
 		# <= 4.0.0
-		#curl -JLOk https://download.amd.com/developer/eula/aocc-compiler/${AMD_COMPILER_SRC}
+		#curl -JLO https://download.amd.com/developer/eula/aocc-compiler/${AMD_COMPILER_SRC}
 		# 4.1.0
-		curl --retry 3 -JLOk https://download.amd.com/developer/eula/aocc/aocc-$(echo ${AMD_COMPILER_VERSION} | awk -F'.' '{print $1"-"$2}')/${AMD_COMPILER_SRC}
+		curl --retry 3 -JLO https://download.amd.com/developer/eula/aocc/aocc-$(echo ${AMD_COMPILER_VERSION} | awk -F'.' '{print $1"-"$2}')/${AMD_COMPILER_SRC}
 		result=$?
 		if [ ${result} -ne 0 ]
 		then
@@ -323,14 +323,14 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk https://download.amd.com/developer/eula/aocl/aocl-$(echo ${AMD_AOCL_VERSION} | awk -F'.' '{print $1"-"$2}')/${AMD_AOCL_SRC}
+		curl --retry 3 -JLO https://download.amd.com/developer/eula/aocl/aocl-$(echo ${AMD_AOCL_VERSION} | awk -F'.' '{print $1"-"$2}')/${AMD_AOCL_SRC}
 		return $?
 	    fi
 	    ;;
 	"gcc")
 	    if [ ! -f ${BINUTILS_SRC} ]
 	    then
-		curl --retry 3 -JLOk "https://ftp.gnu.org/gnu/binutils/${BINUTILS_SRC}"
+		curl --retry 3 -JLO "https://ftp.gnu.org/gnu/binutils/${BINUTILS_SRC}"
 		result=$?
 		if [ ${result} -ne 0 ]
 		then
@@ -339,7 +339,7 @@ download_compiler() {
 	    fi
 	    if [ ! -f ${ELFUTILS_SRC} ]
 	    then
-		curl --retry 3 -JLOk "https://sourceware.org/elfutils/ftp/${ELFUTILS_VERSION}/${ELFUTILS_SRC}"
+		curl --retry 3 -JLO "https://sourceware.org/elfutils/ftp/${ELFUTILS_VERSION}/${ELFUTILS_SRC}"
 		result=$?
 		if [ ${result} -ne 0 ]
 		then
@@ -350,7 +350,7 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk "https://ftp.gnu.org/gnu/gcc/gcc-${GCC_VERSION}/${GCC_SRC}"
+		curl --retry 3 -JLO "https://ftp.gnu.org/gnu/gcc/gcc-${GCC_VERSION}/${GCC_SRC}"
 		return $?
 	    fi
 	    ;;
@@ -359,7 +359,7 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk "https://github.com/llvm/llvm-project/archive/refs/tags/${CLANG_SRC}"
+		curl --retry 3 -JLO "https://github.com/llvm/llvm-project/archive/refs/tags/${CLANG_SRC}"
 		return $?
 	    fi
 	    ;;
@@ -368,7 +368,7 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk https://developer.download.nvidia.com/hpc-sdk/${NVIDIA_COMPILER_VERSION}/${NVIDIA_COMPILER_SRC}
+		curl --retry 3 -JLO https://developer.download.nvidia.com/hpc-sdk/${NVIDIA_COMPILER_VERSION}/${NVIDIA_COMPILER_SRC}
 		return $?
 	    fi
 	    ;;
@@ -545,7 +545,7 @@ build_cmake()
 {
     if [ ! -f ${CMAKE_SRC} ] && ([ ${S_VERSION_ID} -eq 7 ] || [ ${S_VERSION_ID} -eq 18 ])
     then
-	curl --retry 3 -JLOk https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_SRC}
+	curl --retry 3 -JLO https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_SRC}
 	result=$?
 	if [ ${result} -ne 0 ]
 	then

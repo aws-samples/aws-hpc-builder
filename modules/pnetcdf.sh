@@ -46,7 +46,7 @@ download_pnetcdf() {
     then
 	return
     else
-	curl --retry 3 -JLOk "https://parallel-netcdf.github.io/Release/${PNETCDF_SRC}"
+	curl --retry 3 -JLO "https://parallel-netcdf.github.io/Release/${PNETCDF_SRC}"
 	return $?
     fi
 }

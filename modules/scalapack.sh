@@ -46,7 +46,7 @@ download_scalapack() {
     then
         return
     else
-	curl --retry 3 -JLOk "https://github.com/Reference-ScaLAPACK/scalapack/archive/refs/tags/v${SCALAPACK_VERSION}.tar.gz"
+	curl --retry 3 -JLO "https://github.com/Reference-ScaLAPACK/scalapack/archive/refs/tags/v${SCALAPACK_VERSION}.tar.gz"
 	return $?
     fi
 }

@@ -45,7 +45,7 @@ download_netcdf_fortran() {
     then
 	return
     else
-	curl --retry 3 -JLOk "https://github.com/Unidata/netcdf-fortran/archive/refs/tags/v${NETCDF_FORTRAN_VERSION}.tar.gz"
+	curl --retry 3 -JLO "https://github.com/Unidata/netcdf-fortran/archive/refs/tags/v${NETCDF_FORTRAN_VERSION}.tar.gz"
 	return $?
     fi
 }

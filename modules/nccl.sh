@@ -48,7 +48,7 @@ download_nccl()
     then
         return
     else
-	curl --retry 3 -JLOk "https://github.com/NVIDIA/nccl/archive/refs/tags/v${NCCL_VERSION}.tar.gz"
+	curl --retry 3 -JLO "https://github.com/NVIDIA/nccl/archive/refs/tags/v${NCCL_VERSION}.tar.gz"
 	return $?
     fi
 }

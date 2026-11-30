@@ -54,7 +54,7 @@ download_ecbuild() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/ecmwf/ecbuild/archive/refs/tags/${ECBUILD_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/ecmwf/ecbuild/archive/refs/tags/${ECBUILD_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

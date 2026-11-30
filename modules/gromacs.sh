@@ -18,7 +18,7 @@ download_gromacs()
     then
         return
     else
-        curl --retry 3 -JLOk https://ftp.gromacs.org/gromacs/${GROMACS_SRC}
+        curl --retry 3 -JLO https://ftp.gromacs.org/gromacs/${GROMACS_SRC}
         return $?
     fi
 }

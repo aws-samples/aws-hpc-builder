@@ -47,7 +47,7 @@ download_jasper()
     then
         return
     else
-	curl --retry 3 -JLOk "https://github.com/jasper-software/jasper/releases/download/version-${JASPER_VERSION}/jasper-${JASPER_VERSION}.tar.gz"
+	curl --retry 3 -JLO "https://github.com/jasper-software/jasper/releases/download/version-${JASPER_VERSION}/jasper-${JASPER_VERSION}.tar.gz"
 	return $?
     fi
 }

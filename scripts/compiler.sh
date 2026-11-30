@@ -114,38 +114,44 @@ fix_clang_ld()
     fi
 }
 
+# Write /etc/ld.so.conf.d/<name>.conf as root directly (no file in /tmp is trusted) and refresh
+# the loader cache.
+install_ld_conf()
+{
+    [ -n "$2" ] || return 0
+    printf '%s\n' "$2" | sudo tee "/etc/ld.so.conf.d/$1.conf" > /dev/null && \
+	sudo chmod 644 "/etc/ld.so.conf.d/$1.conf" && \
+	sudo ldconfig > /dev/null 2>&1
+}
+
 fix_lib_missing()
 {
     if [ "${HPC_COMPILER}" == "gcc" ]
     then
-        echo "${HPC_PREFIX}/opt/gnu/lib64" > /tmp/libgfortran.conf
-        sudo mv /tmp/libgfortran.conf /etc/ld.so.conf.d/
-        sudo ldconfig > /dev/null 2>&1 
+        ld_conf_dir="${HPC_PREFIX}/opt/gnu/lib64"; ld_conf_name=libgfortran
+        install_ld_conf "${ld_conf_name}" "${ld_conf_dir}"
     elif [ "${HPC_COMPILER}" == "icc" ]
     then
         # Intel 编译器找不到 libimf 的问题: https://stackoverflow.com/questions/70687930/intel-oneapi-2022-libimf-so-no-such-file-or-directory-during-openmpi-compila
         INTEL_ICC_VERSION=$(ls -lhd ${HPC_PREFIX}/opt/intel/oneapi/compiler/latest | awk '{print $NF}')
-        echo "${HPC_PREFIX}/opt/intel/oneapi/compiler/${INTEL_ICC_VERSION}/linux/compiler/lib/intel64_lin/" > /tmp/libimf.conf
-        sudo mv /tmp/libimf.conf /etc/ld.so.conf.d/
-        sudo ldconfig > /dev/null 2>&1 
+        ld_conf_dir="${HPC_PREFIX}/opt/intel/oneapi/compiler/${INTEL_ICC_VERSION}/linux/compiler/lib/intel64_lin/"; ld_conf_name=libimf
+        install_ld_conf "${ld_conf_name}" "${ld_conf_dir}"
     elif [ "${HPC_COMPILER}" == "armgcc" ]
     then
         # ARM 编译器找不到 libgfortran 的问题
         ARM_GCC_VERSION=$(module avail 2>&1 | grep -A1 "${HPC_PREFIX}" | tail -n1 | awk '{print $3}' | sed s"%gnu/%%g")
 	if [ "${HPC_PACKAGE_TYPE}" == "rpm" ]
 	then
-	    echo "${HPC_PREFIX}/opt/gcc-${ARM_GCC_VERSION}_Generic-AArch64_RHEL-${S_VERSION_ID}_aarch64-linux/lib64/" > /tmp/libgfortran.conf
+	    ld_conf_dir="${HPC_PREFIX}/opt/gcc-${ARM_GCC_VERSION}_Generic-AArch64_RHEL-${S_VERSION_ID}_aarch64-linux/lib64/"; ld_conf_name=libgfortran
 	elif [ "${HPC_PACKAGE_TYPE}" == "deb" ]
 	then
-	    echo "${HPC_PREFIX}/opt/gcc-${ARM_GCC_VERSION}_Generic-AArch64_Ubuntu-${S_VERSION_ID}.04_aarch64-linux/lib64/" > /tmp/libgfortran.conf
+	    ld_conf_dir="${HPC_PREFIX}/opt/gcc-${ARM_GCC_VERSION}_Generic-AArch64_Ubuntu-${S_VERSION_ID}.04_aarch64-linux/lib64/"; ld_conf_name=libgfortran
 	fi
-        sudo mv /tmp/libgfortran.conf /etc/ld.so.conf.d/
-        sudo ldconfig > /dev/null 2>&1 
+        install_ld_conf "${ld_conf_name}" "${ld_conf_dir}"
     elif [ "${HPC_COMPILER}" == "amdclang" ]
     then
-	echo "${HPC_PREFIX}/opt/aocc-compiler-${AMD_COMPILER_VERSION}/lib" > /tmp/libomp.conf
-	sudo mv /tmp/libomp.conf /etc/ld.so.conf.d/
-	sudo ldconfig > /dev/null 2>&1 
+	ld_conf_dir="${HPC_PREFIX}/opt/aocc-compiler-${AMD_COMPILER_VERSION}/lib"; ld_conf_name=libomp
+	install_ld_conf "${ld_conf_name}" "${ld_conf_dir}"
     fi
 }
 
@@ -574,4 +580,7 @@ then
 fi
 
 export LD_LIBRARY_PATH=${LIBRARY_PATH}:${LD_LIBRARY_PATH}
+# Keep only absolute entries: an empty entry (from appending to an unset variable) or a relative
+# one makes the loader search the current directory, which is often a shared job directory.
+export LD_LIBRARY_PATH=$(printf '%s' "${LD_LIBRARY_PATH}" | tr ':' '\n' | grep '^/' | paste -sd: -)
 export HPC_ENV_SET="yes"

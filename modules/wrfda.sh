@@ -72,10 +72,10 @@ download_wrfda() {
 	else
             if [ ${WRFDA_MAJOR_VERSION} -gt 3 ]
 	    then
-	        curl --retry 3 -JLOk "https://github.com/wrf-model/WRF/archive/refs/tags/v${WRFDA_VERSION}.tar.gz"
+	        curl --retry 3 -JLO "https://github.com/wrf-model/WRF/archive/refs/tags/v${WRFDA_VERSION}.tar.gz"
 		return $?
 	    else 
-	        curl --retry 3 -JLOk "https://github.com/wrf-model/WRF/archive/refs/tags/V${WRFDA_VERSION}.tar.gz"
+	        curl --retry 3 -JLO "https://github.com/wrf-model/WRF/archive/refs/tags/V${WRFDA_VERSION}.tar.gz"
 		return $?
 	    fi
        	fi

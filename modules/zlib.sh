@@ -55,7 +55,7 @@ download_zlib() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/${ZLIB_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/${ZLIB_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

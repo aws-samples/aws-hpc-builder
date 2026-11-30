@@ -54,7 +54,7 @@ download_kahip() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/KaHIP/KaHIP/archive/refs/tags/v${KAHIP_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/KaHIP/KaHIP/archive/refs/tags/v${KAHIP_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

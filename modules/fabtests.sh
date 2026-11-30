@@ -48,7 +48,7 @@ download_fabtests() {
     then
         return
     else
-	curl --retry 3 -JLOk "https://github.com/ofiwg/libfabric/archive/refs/tags/v${FABTESTS_VERSION}.tar.gz"
+	curl --retry 3 -JLO "https://github.com/ofiwg/libfabric/archive/refs/tags/v${FABTESTS_VERSION}.tar.gz"
 	return $?
     fi
 }

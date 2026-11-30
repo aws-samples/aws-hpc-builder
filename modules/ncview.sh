@@ -48,7 +48,7 @@ download_ncview()
     then
         return
     else
-	curl --retry 3 -JLOk "ftp://cirrus.ucsd.edu/pub/ncview/ncview-${NCVIEW_VERSION}.tar.gz"
+	curl --retry 3 -JLO "ftp://cirrus.ucsd.edu/pub/ncview/ncview-${NCVIEW_VERSION}.tar.gz"
 	return $?
     fi
 }
@@ -57,6 +57,9 @@ install_ncview()
 {
     echo "zzz *** $(date) *** Build ${NCVIEW_SRC%.tar.gz}"
     sudo rm -rf "${NCVIEW_SRC%.tar.gz}"
+    # only available over plain http/ftp: build it only with a sha256 pin in modules/sources.lock,
+    # or with its file name in HPC_UNPINNED_SOURCES
+    verify_sources "${NCVIEW_SRC}" || exit 1
     tar xf "${NCVIEW_SRC}"
     cd "${NCVIEW_SRC%.tar.gz}"
     export PREFIX=${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}

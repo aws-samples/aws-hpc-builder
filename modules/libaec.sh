@@ -54,7 +54,7 @@ download_libaec() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://gitlab.dkrz.de/k202009/libaec/-/archive/v${LIBAEC_VERSION}/libaec-v${LIBAEC_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://gitlab.dkrz.de/k202009/libaec/-/archive/v${LIBAEC_VERSION}/libaec-v${LIBAEC_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

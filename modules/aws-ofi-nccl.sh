@@ -48,7 +48,7 @@ download_aws_ofi_nccl()
     then
         return
     else
-	curl --retry 3 -JLOk "https://github.com/aws/aws-ofi-nccl/archive/refs/tags/v${AWS_OFI_NCCL_VERSION}-aws.tar.gz"
+	curl --retry 3 -JLO "https://github.com/aws/aws-ofi-nccl/archive/refs/tags/v${AWS_OFI_NCCL_VERSION}-aws.tar.gz"
 	return $?
     fi
 }

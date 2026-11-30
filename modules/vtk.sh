@@ -56,7 +56,7 @@ download_vtk() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://www.vtk.org/files/release/$(echo ${VTK_VERSION} | cut -f1,2 -d.)/VTK-${VTK_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://www.vtk.org/files/release/$(echo ${VTK_VERSION} | cut -f1,2 -d.)/VTK-${VTK_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

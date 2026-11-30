@@ -54,7 +54,7 @@ download_adios2() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/ornladios/ADIOS2/archive/refs/tags/v${ADIOS2_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/ornladios/ADIOS2/archive/refs/tags/v${ADIOS2_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

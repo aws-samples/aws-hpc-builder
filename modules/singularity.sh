@@ -50,7 +50,7 @@ download_singularity()
     then
         return
     else
-	curl --retry 3 -JLOk "https://github.com/apptainer/singularity/archive/refs/tags/v${SINGULARITY_VERSION}.tar.gz"
+	curl --retry 3 -JLO "https://github.com/apptainer/singularity/archive/refs/tags/v${SINGULARITY_VERSION}.tar.gz"
 	return $?
     fi
 }

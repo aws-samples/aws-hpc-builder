@@ -25,7 +25,7 @@ download_gpcnet()
     then
         return
     else
-	 curl --retry 3 -JLOk https://github.com/netbench/GPCNET/archive/refs/tags/${GPCNET_VERSION}.tar.gz
+	 curl --retry 3 -JLO https://github.com/netbench/GPCNET/archive/refs/tags/${GPCNET_VERSION}.tar.gz
          return $?
     fi
 }
