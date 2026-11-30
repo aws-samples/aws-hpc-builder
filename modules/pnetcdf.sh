@@ -56,6 +56,7 @@ download_pnetcdf() {
 install_pnetcdf()
 {
     sudo rm -rf "${PNETCDF_SRC%.tar.gz}"
+    verify_sources "${PNETCDF_SRC}" || exit 1
     tar xf "${PNETCDF_SRC}"
     cd "${PNETCDF_SRC%.tar.gz}"
     mkdir -p build

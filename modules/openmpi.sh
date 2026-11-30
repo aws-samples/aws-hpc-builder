@@ -62,6 +62,7 @@ install_openmpi()
     fi
     
     sudo rm -rf "${OPENMPI_SRC%.tar.gz}"
+    verify_sources "${OPENMPI_SRC}" || exit 1
     tar xf "${OPENMPI_SRC}"
     cd "${OPENMPI_SRC%.tar.gz}"
     mkdir -p build

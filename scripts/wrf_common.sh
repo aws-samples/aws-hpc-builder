@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 by Amazon.com, Inc. or its affiliates.  All Rights Reserved.
 #
-# Helpers shared by the WRF, WRFDA and WPS modules.
+# Helpers shared by the WRF, WRFDA, WPS and OBSGRID modules.
 
 # Extract a WRF archive into ./WRF-<version> whatever its top directory is called
 # (release assets unpack to WRFV<version>, tag archives to WRF-<version>).
@@ -39,8 +39,8 @@ noahmp_commit_for()
 }
 
 # Fetch Noah-MP only when the source tree does not already contain it, at the commit the WRF
-# release pins. A version without a pinned commit stops the build unless
-# HPC_ALLOW_UNPINNED_SOURCES=1, which takes the tip of the release branch instead.
+# release pins. A version without a pinned commit stops the build unless noahmp-<version> is in
+# HPC_UNPINNED_SOURCES, which takes the tip of the release branch instead.
 ensure_noahmp()
 {
     local version=$1 commit url=https://github.com/NCAR/noahmp.git
@@ -52,12 +52,12 @@ ensure_noahmp()
     commit=$(noahmp_commit_for "${version}")
     if [ -z "${commit}" ]
     then
-	if [ "${HPC_ALLOW_UNPINNED_SOURCES}" != "1" ]
+	if ! unpinned_allowed "noahmp-${version}"
 	then
-	    echo "ERROR: no Noah-MP commit pinned for WRF ${version}; add it to noahmp_commit_for in scripts/wrf_common.sh, or set HPC_ALLOW_UNPINNED_SOURCES=1 to use the release branch tip"
+	    echo "ERROR: no Noah-MP commit pinned for WRF ${version}; add it to noahmp_commit_for in scripts/wrf_common.sh, or add noahmp-${version} to HPC_UNPINNED_SOURCES to use the release branch tip"
 	    return 1
 	fi
-	echo "WARNING: WRF ${version}: Noah-MP from the tip of its release branch, not pinned (HPC_ALLOW_UNPINNED_SOURCES=1)"
+	echo "WARNING: WRF ${version}: Noah-MP from the tip of its release branch, not pinned (noahmp-${version} in HPC_UNPINNED_SOURCES)"
 	git clone --branch release-v$(echo ${version} | awk -F. '{print $1"."$2}')-WRF "${url}" phys/noahmp
 	return
     fi
@@ -88,4 +88,50 @@ wrf_gnu_menu_choice()
 wps_gnu_menu_choice()
 {
     printf '1\n' | ./configure 2>/dev/null | grep -E "aarch64.*gfortran.*\($1\)" | head -n1 | sed -E 's/^[[:space:]]*([0-9]+)\..*/\1/' | grep -E '^[0-9]+$'
+}
+
+# OBSGRID's configure lists one row per compiler stanza; pick the gfortran one.
+obsgrid_gnu_menu_choice()
+{
+    printf '1\n' | ./configure 2>/dev/null | grep -E '^[[:space:]]*[0-9]+\..*gfortran' | head -n1 | sed -E 's/^[[:space:]]*([0-9]+)\..*/\1/' | grep -E '^[0-9]+$'
+}
+
+# Optimisation profile for WRF and WRFDA with the aarch64 GNU stanza (armgcc, gcc).
+# Measured with WRF 4.6.0, NCAR CONUS 12 km benchmark, 64 MPI ranks on c8g.16xlarge (Graviton4),
+# time per step relative to WRF's default -O2 dmpar build:
+#   ieee  dmpar; FCOPTIM = -O3 -mcpu=<HPC_CPU_TARGET> -funroll-loops; IEEE floating point and
+#         the system libm. 5.4% faster. Runs with the usual 8-10 MB stack limit.
+#   fast  dm+sm; the -Ofast flags of patch/wrf/WRF-4.z-aarch64-*.patch with ArmPL libamath.
+#         9.1% faster, not IEEE conforming (finite-math assumptions). -Ofast implies
+#         -fstack-arrays, so wrf.exe needs "ulimit -s unlimited" (it crashed with a 10 MB limit);
+#         adding -fno-stack-arrays avoids that but made it 2.9% slower than ieee.
+# Field differences against the -O2 build were the same size for both profiles and for a
+# GCC 11.5 -O2 build (CONUS T2 RMSE about 0.5% of its spread).
+wrf_opt_mode()
+{
+    case "${HPC_OPT_PROFILE:-fast}" in
+	fast) echo "dm+sm" ;;
+	*) echo "dmpar" ;;
+    esac
+}
+
+# apply_wrf_opt_profile <configure.wrf>
+apply_wrf_opt_profile()
+{
+    local f=$1 target=${HPC_CPU_TARGET:-native}
+    case "${HPC_OPT_PROFILE:-fast}" in
+	ieee)
+	    sed -i -E "s|^FCOPTIM[[:space:]]*=.*|FCOPTIM         =       -O3 -mcpu=${target} -funroll-loops|" "${f}"
+	    sed -i -E "s|^LDFLAGS_LOCAL[[:space:]]*=.*|LDFLAGS_LOCAL   =|" "${f}"
+	    ;;
+	fast)
+	    sed -i "s/-mcpu=native/-mcpu=${target}/g" "${f}"
+	    ;;
+	*)
+	    echo "ERROR: HPC_OPT_PROFILE must be ieee or fast, got ${HPC_OPT_PROFILE}" 1>&2
+	    return 1
+	    ;;
+    esac
+    echo "zzz *** $(date) *** WRF optimisation profile ${HPC_OPT_PROFILE:-fast}:"
+    grep -E '^(FCOPTIM|LDFLAGS_LOCAL)' "${f}"
 }

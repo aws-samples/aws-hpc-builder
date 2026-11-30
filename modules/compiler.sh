@@ -399,6 +399,7 @@ install_arm_compiler()
 	exit 1
     fi
     sudo rm -rf "${ARM_COMPILER_SRC%_aarch64.tar}"
+    verify_sources "${ARM_COMPILER_SRC}" || exit 1
     tar xf "${ARM_COMPILER_SRC}"
     sudo chown -R ${installer_user} "${ARM_COMPILER_SRC%_aarch64.tar}"
     # The installer writes into ${HPC_PREFIX}/opt as ${installer_user} (who has sudo rights for

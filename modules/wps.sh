@@ -11,7 +11,7 @@ WPS_VERSION=${2:-4.6.0}
 # WPS 4.3.1 版本以后开始才开始支持 gfortran 9
 WPS_FORMATED_VERSION=$(echo ${WPS_VERSION} | awk -F'.' '{print $1$2}')
 DISABLE_COMPILER_ENV=false
-# shared helpers for WRF, WRFDA and WPS (modules are sourced from the build directory)
+# shared helpers for WRF, WRFDA, WPS and OBSGRID (modules are sourced from the build directory)
 source ../scripts/wrf_common.sh
 
 # 读取命令行新的版本信息后再计算WRF的主要版本等信息
@@ -82,6 +82,7 @@ download_wps() {
     then
 	if [ "${WPS_VERSION}" == "git" ]
 	then
+	    unpinned_allowed git || { echo "ERROR: WPS_VERSION=git clones an unpinned tree; add git to HPC_UNPINNED_SOURCES"; return 1; }
 	    git clone https://github.com/wrf-model/WPS.git
 	    return $?
 	else
@@ -160,6 +161,7 @@ install_wps()
        	sudo rm -rf "${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/WRF-${WRF_VERSION}/WPS-${WPS_VERSION}"
         cd WPS
     else
+	verify_sources "${WPS_SRC}" || exit 1
        	sudo rm -rf "${WPS_SRC%.tar.gz}" "${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/WRF-${WRF_VERSION}/${WPS_SRC%.tar.gz}"
         tar xf "${WPS_SRC}"
        	cd "${WPS_SRC%.tar.gz}"

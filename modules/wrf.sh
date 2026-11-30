@@ -5,7 +5,7 @@
 #WRF_VERSION=git
 WRF_VERSION=${2:-${HPC_WRF_VERSION:-4.6.0}}
 DISABLE_COMPILER_ENV=false
-# shared helpers for WRF, WRFDA and WPS (modules are sourced from the build directory)
+# shared helpers for WRF, WRFDA, WPS and OBSGRID (modules are sourced from the build directory)
 source ../scripts/wrf_common.sh
 
 # 读取命令行新的版本信息后再计算WRF的主要版本等信息
@@ -58,6 +58,7 @@ download_wrf() {
     echo "zzz *** $(date) *** Downloading source code ${WRF_SRC}"
     if [ "${WRF_VERSION}" == "git" ]
     then
+	unpinned_allowed git || { echo "ERROR: WRF_VERSION=git clones an unpinned tree; add git to HPC_UNPINNED_SOURCES"; return 1; }
 	git clone https://github.com/wrf-model/WRF.git
 	return $?
     else
@@ -87,9 +88,16 @@ check_wrf_config()
 {
     if [ "${SARCH}" == "aarch64" ]
     then
-	# dm+sm (MPI + OpenMP) of the GNU stanza, the one patched for aarch64; picked by its label
-	# because the option numbers change between releases (4 on every WRF 4.x seen so far)
-	export WRF_CONFIG=$(wrf_gnu_menu_choice "" "dm+sm" || echo 4)
+	# GNU stanza (the one patched for aarch64); armgcc/gcc follow HPC_OPT_PROFILE (ieee: dmpar,
+	# fast: dm+sm), other compilers keep dm+sm. 3 = dmpar, 4 = dm+sm on every WRF 4.x seen so far.
+	if [ "${HPC_COMPILER}" == "armgcc" ] || [ "${HPC_COMPILER}" == "gcc" ]
+	then
+	    WRF_MODE=$(wrf_opt_mode)
+	else
+	    WRF_MODE=dm+sm
+	fi
+	[ "${WRF_MODE}" == "dmpar" ] && WRF_MODE_FALLBACK=3 || WRF_MODE_FALLBACK=4
+	export WRF_CONFIG=$(wrf_gnu_menu_choice "" "${WRF_MODE}" || echo ${WRF_MODE_FALLBACK})
     elif [ "${HPC_COMPILER}" == "icc" ]
     then
     	export WRF_CONFIG=16
@@ -282,6 +290,7 @@ install_wrf()
        	sudo rm -rf "${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/WRF-${WRF_VERSION}"
         cd WRF
     else
+	verify_sources "${WRF_SRC}" || exit 1
        	sudo rm -rf "${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/${WRF_SRC%.tar.gz}"
 	extract_wrf_source "${WRF_SRC}" "${WRF_SRC%.tar.gz}" || exit 1
        	cd "${WRF_SRC%.tar.gz}"
@@ -306,6 +315,16 @@ install_wrf()
     else 
 	echo "unsupported platform"
 	exit 1
+    fi
+
+    # Patches hard-code -mcpu=native; honour HPC_CPU_TARGET when the compute nodes differ
+    # from the build host.
+    if [ "${SARCH}" == "aarch64" ] && ([ "${HPC_COMPILER}" == "armgcc" ] || [ "${HPC_COMPILER}" == "gcc" ])
+    then
+	apply_wrf_opt_profile configure.wrf || exit 1
+    elif [ "${HPC_CPU_TARGET:-native}" != "native" ]
+    then
+	sed -i "s/-mcpu=native/-mcpu=${HPC_CPU_TARGET}/g" configure.wrf
     fi
 
     # WRF 4.4+ compiles reliably in parallel; older releases keep the default (-j 2)

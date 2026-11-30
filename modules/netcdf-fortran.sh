@@ -55,6 +55,7 @@ install_netcdf_fortran()
 {
     echo "zzz *** $(date) *** Build ${NETCDF_FORTRAN_SRC%.tar.gz}"
     sudo rm -rf "${NETCDF_FORTRAN_SRC%.tar.gz}" "${NETCDF_FORTRAN_SRC%.tar.gz}-build"
+    verify_sources "${NETCDF_FORTRAN_SRC}" || exit 1
     tar xf "${NETCDF_FORTRAN_SRC}"
 
     if [ -f ../patch/netcdf-fortran/netcdf-fortran-${NETCDF_FORTRAN_VERSION}.patch ]

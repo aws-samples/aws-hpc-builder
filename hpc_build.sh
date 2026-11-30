@@ -46,6 +46,168 @@ check_os_version()
     esac
 }
 
+# Source cache for hosts with slow access to upstream sites (for example AWS China regions).
+#   HPC_SRC_CACHE  directory holding source archives under their usual file names
+#   HPC_SRC_S3     s3:// prefix holding the archives listed in modules/sources.lock; each one is
+#                  copied into HPC_SRC_CACHE first. Only s3:GetObject on the prefix is needed (no
+#                  s3:ListBucket), which is what ParallelCluster S3Access grants to cluster nodes.
+# The pinned archives found in the cache are copied into the build directory, so the download_*
+# functions of their modules find them; nothing else is taken from the cache.
+# The cache's files are built and installed as root: it must be a real directory (not a
+# symlink) that belongs to root or the build user and that nobody else can write. Checked
+# before anything is written into it or read from it.
+check_src_cache()
+{
+    local owner mode
+    if [ -L "${HPC_SRC_CACHE}" ] || [ ! -d "${HPC_SRC_CACHE}" ]
+    then
+	echo "ERROR: HPC_SRC_CACHE=${HPC_SRC_CACHE} must be a directory, not a symlink" | tee -a ${HPC_BUILD_LOG}
+	return 1
+    fi
+    read -r owner mode < <(stat -c '%u %a' "${HPC_SRC_CACHE}")
+    if { [ "${owner}" != 0 ] && [ "${owner}" != "$(id -u)" ]; } || (( 8#${mode} & 8#022 ))
+    then
+	echo "ERROR: HPC_SRC_CACHE=${HPC_SRC_CACHE} must belong to root or $(id -un) and not be group/world writable" | tee -a ${HPC_BUILD_LOG}
+	return 1
+    fi
+    # and nobody else may be able to rename it or a directory above it: every parent belongs to
+    # root or the build user and is not group/world writable, unless it has the sticky bit
+    local d
+    d=$(dirname "$(readlink -f "${HPC_SRC_CACHE}")")
+    while :
+    do
+	read -r owner mode < <(stat -c '%u %A' "${d}" 2>/dev/null) || { echo "ERROR: cannot check ${d}" | tee -a ${HPC_BUILD_LOG}; return 1; }
+	if { [ "${owner}" != 0 ] && [ "${owner}" != "$(id -u)" ]; } || \
+	   { [ "${mode:9:1}" != t ] && { [ "${mode:5:1}" == w ] || [ "${mode:8:1}" == w ]; }; }
+	then
+	    echo "ERROR: ${d} (above HPC_SRC_CACHE) can be changed by other users; use a cache under a directory of root or $(id -un)" | tee -a ${HPC_BUILD_LOG}
+	    return 1
+	fi
+	[ "${d}" == / ] && break
+	d=$(dirname "${d}")
+    done
+}
+
+seed_source_cache()
+{
+    if [ -n "${HPC_SRC_S3}" ]
+    then
+	HPC_SRC_CACHE=${HPC_SRC_CACHE:-${PREFIX}/src-cache}
+	if [ ! -e "${HPC_SRC_CACHE}" ] && [ ! -L "${HPC_SRC_CACHE}" ]
+	then
+	    sudo install -d -o root -g root -m 0755 "${HPC_SRC_CACHE}"
+	fi
+	check_src_cache || exit 1
+	echo "zzz *** $(date) *** Fetch source cache ${HPC_SRC_S3} -> ${HPC_SRC_CACHE}" | tee -a ${HPC_BUILD_LOG}
+	local sha name url
+	while read -r sha name url
+	do
+	    case "${sha}" in ""|\#*) continue ;; esac
+	    [ -s "${HPC_SRC_CACHE}/${name}" ] && continue
+	    if sudo --preserve-env=AWS_PROFILE,AWS_REGION,AWS_DEFAULT_REGION env aws s3 cp --only-show-errors \
+		    "${HPC_SRC_S3%/}/${name}" "${HPC_SRC_CACHE}/${name}.part" >> ${HPC_BUILD_LOG} 2>&1
+	    then
+		sudo mv "${HPC_SRC_CACHE}/${name}.part" "${HPC_SRC_CACHE}/${name}"
+	    else
+		sudo rm -f "${HPC_SRC_CACHE}/${name}.part"
+		echo "WARNING: could not copy ${name} from ${HPC_SRC_S3}; it will be downloaded from upstream" | tee -a ${HPC_BUILD_LOG}
+	    fi
+	done < ../modules/sources.lock
+    fi
+    if [ -z "${HPC_SRC_CACHE}" ] || [ ! -d "${HPC_SRC_CACHE}" ]
+    then
+	return
+    fi
+    check_src_cache || exit 1
+    # Only archives pinned in modules/sources.lock are taken from the cache. Each is copied into
+    # the build directory and the copy is checked, so the bytes checked are the bytes extracted;
+    # other files there are ignored. A cached archive that does not match stops the build
+    # before anything is compiled (the cache file is left for the operator to replace).
+    # Each module checks its archive again before extracting it.
+    local sha name url
+    while read -r sha name url
+    do
+	case "${sha}" in ""|\#*) continue ;; esac
+	[ -f "${HPC_SRC_CACHE}/${name}" ] || continue
+	if [ ! -e "${name}" ]
+	then
+	    cp "${HPC_SRC_CACHE}/${name}" "${name}.part" && mv "${name}.part" "${name}" || { rm -f "${name}.part"; exit 1; }
+	fi
+	if ! verify_sources "${name}"
+	then
+	    echo "ERROR: ${HPC_SRC_CACHE}/${name} does not match modules/sources.lock; replace or delete it and rerun" | tee -a ${HPC_BUILD_LOG}
+	    exit 1
+	fi
+    done < ../modules/sources.lock
+}
+
+sha256_of()
+{
+    sha256sum "$1" | awk '{print $1}'
+}
+
+# HPC_UNPINNED_SOURCES: space-separated names that may be built without a pin, each one chosen
+# explicitly: an archive file name (e.g. WRF-4.6.1.tar.gz), noahmp-<WRF version>, or git (for
+# WRF/WPS/WRFDA version "git"). Everything else must match modules/sources.lock.
+unpinned_allowed()
+{
+    local item items
+    # split on blanks without pathname expansion: "*" must not match the archives in the build dir
+    read -r -a items <<< "${HPC_UNPINNED_SOURCES}"
+    for item in "${items[@]}"
+    do
+	if [[ "${item}" == *[\*\?\[]* ]]
+	then
+	    echo "ERROR: HPC_UNPINNED_SOURCES takes exact names, not patterns: ${item}" | tee -a ${HPC_BUILD_LOG} 1>&2
+	    return 1
+	fi
+	[ "${item}" == "$1" ] && return 0
+    done
+    return 1
+}
+
+# Check archives against modules/sources.lock ("<sha256> <file> <url>" per line) by content:
+# a file with the pinned sha256 is the pinned archive wherever it came from. Modules call this
+# with the exact archive they are about to extract. A file that is missing or not listed stops
+# the build unless its name is in HPC_UNPINNED_SOURCES. A mismatch removes the file and stops
+# the build.
+verify_sources()
+{
+    local name expected actual
+    if [ $# -eq 0 ]
+    then
+	echo "ERROR: verify_sources: no archive given" | tee -a ${HPC_BUILD_LOG}
+	return 1
+    fi
+    for name in "$@"
+    do
+	if [ ! -f "${name}" ]
+	then
+	    echo "ERROR: source archive ${name} not found in $(pwd)" | tee -a ${HPC_BUILD_LOG}
+	    return 1
+	fi
+	expected=$(awk -v n="${name}" '$1 !~ /^#/ && $2 == n {print $1}' ../modules/sources.lock 2>/dev/null)
+	if [ -z "${expected}" ]
+	then
+	    if unpinned_allowed "${name}"
+	    then
+		echo "WARNING: ${name} is not pinned in modules/sources.lock; using it unchecked (listed in HPC_UNPINNED_SOURCES)" | tee -a ${HPC_BUILD_LOG}
+		continue
+	    fi
+	    echo "ERROR: no sha256 pinned for ${name} in modules/sources.lock. Add \"<sha256> ${name} <url>\" there, or add ${name} to HPC_UNPINNED_SOURCES to build it unchecked." | tee -a ${HPC_BUILD_LOG}
+	    return 1
+	fi
+	actual=$(sha256_of "${name}")
+	if [ "${actual}" != "${expected}" ]
+	then
+	    echo "ERROR: checksum mismatch for ${name}: got ${actual}, expected ${expected} (modules/sources.lock)" | tee -a ${HPC_BUILD_LOG}
+	    rm -f "${name}"
+	    return 1
+	fi
+	echo "zzz *** $(date) *** sha256 ok ${name}" >> ${HPC_BUILD_LOG}
+    done
+}
+
 # Every module of a stack must be built with the stack compiler. With a vendor compiler that
 # lives under ${HPC_PREFIX}/opt, a broken module environment would otherwise fall back to the
 # system gcc without any error.
@@ -94,6 +256,14 @@ get_compiler()
 update_world()
 {
     echo "${1}" | sudo tee -a ${HPC_PREFIX}/.world > /dev/null 2>&1
+}
+
+# One line per installed module: the CPU it was built for, so scripts/wrf_verify.sh can refuse
+# to run binaries on an older Graviton generation than they were compiled for.
+record_build_info()
+{
+    echo "${1} cpu_target=${HPC_CPU_TARGET:-native} build_cpu_part=$(awk '/^CPU part/{print $NF; exit}' /proc/cpuinfo) opt_profile=${HPC_OPT_PROFILE:-fast} built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | \
+	sudo tee -a ${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/.build-info > /dev/null 2>&1
 }
 
 search_world()
@@ -152,7 +322,8 @@ build_hpc_module()
 	then
 	    unset_compiler_env
 	fi
-	download_$(echo ${module} | tr '-' '_') >> ${HPC_BUILD_LOG} 2>&1 && install_$(echo ${module} | tr '-' '_') >> ${HPC_BUILD_LOG} 2>&1 
+	download_$(echo ${module} | tr '-' '_') >> ${HPC_BUILD_LOG} 2>&1 && \
+	    install_$(echo ${module} | tr '-' '_') >> ${HPC_BUILD_LOG} 2>&1 
 	if [ $? -eq 0 ] 
 	then
 	    # Intel MPI only avaiable on X86_64(Intel) and AMD64 platforms
@@ -185,6 +356,7 @@ build_hpc_module()
 		done
 	    else
 		update_world ${HPC_COMPILER}-${HPC_MPI}-${module}-${MODULE_VERSION}
+		record_build_info ${module}-${MODULE_VERSION}
 	    fi
 	
 	    if [ -f ../scripts/submit_${module}_template.sbatch ] || [ -f ../scripts/submit_${module}_${SARCH}_template.sbatch ]
@@ -218,6 +390,7 @@ install_sys_scripts()
     sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/env.sh
     sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/compiler.sh
     sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/mpi_settings.sh
+    sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/wrf_verify.sh
     #sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/test.sh
     #sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/submit_wrf.sbatch
     #sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/submit_vasp.sh
@@ -285,6 +458,8 @@ main()
     HPC_BUILD_LOG="$(pwd)/${WORKDIR}/.hpc_build-${SARCH}-${HPC_COMPILER}-${HPC_MPI}.log"
 
     change_workdir
+
+    seed_source_cache
 
     install_sys_scripts
  
@@ -368,6 +543,12 @@ hpc_builder_help()
     echo "     List installed modules"
     echo "  -h"
     echo "     display this page"
+    echo "Environment:"
+    echo "  HPC_CPU_TARGET=native|neoverse-v1|neoverse-v2   aarch64 -mcpu target (default native)"
+    echo "  HPC_OPT_PROFILE=fast|ieee  WRF/WRFDA flags on aarch64 GNU: -Ofast + ArmPL (default, needs ulimit -s unlimited) or -O3 -mcpu"
+    echo "  HPC_SRC_CACHE=<dir>        source archives to use instead of downloading"
+    echo "  HPC_SRC_S3=s3://bucket/p   copy the archives in modules/sources.lock from this prefix into HPC_SRC_CACHE first"
+    echo "  HPC_UNPINNED_SOURCES=\"<name> ...\"  archives (or noahmp-<ver>, git) allowed without a sha256 pin"
     exit -1
 }
 
@@ -378,6 +559,18 @@ LIST_MODULE=0
 LIST_INSTALLED=0
 HPC_MODULE=compiler
 HPC_USE_VENDOR_COMPILER=true
+# -mcpu value for aarch64 builds. "native" tunes for the build host; set the oldest Graviton
+# generation the binaries must run on when compute nodes differ from the build host
+# (neoverse-v1: Graviton3/3E, neoverse-v2: Graviton4).
+export HPC_CPU_TARGET=${HPC_CPU_TARGET:-native}
+# WRF/WRFDA optimisation profile on aarch64 GNU compilers, see scripts/wrf_common.sh:
+# fast (default, the -Ofast + ArmPL flags of patch/wrf, needs ulimit -s unlimited) or ieee
+# (-O3 -mcpu, IEEE floating point)
+export HPC_OPT_PROFILE=${HPC_OPT_PROFILE:-fast}
+case "${HPC_OPT_PROFILE}" in
+    ieee|fast) ;;
+    *) echo "HPC_OPT_PROFILE must be ieee or fast, got ${HPC_OPT_PROFILE}"; exit 1 ;;
+esac
 
 # enable parallel compiling
 MEM_IN_GB=$(($(cat /proc/meminfo | grep "^MemTotal:" | awk '{print $2}') / 1024 / 1024))

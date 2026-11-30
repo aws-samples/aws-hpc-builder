@@ -412,10 +412,10 @@ case ${HPC_COMPILER} in
 	export MANPATH=:${HPC_PREFIX}/opt/gnu/share/man${MANPATH}
 	if [ "$(arch)" == "aarch64" ]
 	then
-	    export HPC_CFLAGS="-Ofast -mcpu=native"
-	    export HPC_CXXFLAGS="-Ofast -mcpu=native"
-	    export HPC_FCFLAGS="-Ofast -mcpu=native"
-	    export HPC_FFLAGS="-Ofast -mcpu=native"
+	    export HPC_CFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_CXXFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_FCFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_FFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
 	else
 	    export HPC_CFLAGS="-Ofast -march=native"
 	    export HPC_CXXFLAGS="-Ofast -march=native"
@@ -440,10 +440,10 @@ case ${HPC_COMPILER} in
         export HPC_TARGET=$(gcc -dumpmachine)
 	if [ "$(arch)" == "aarch64" ]
 	then
-	    export HPC_CFLAGS="-Ofast -mcpu=native"
-	    export HPC_CXXFLAGS="-Ofast -mcpu=native"
-	    export HPC_FCFLAGS="-Ofast -mcpu=native"
-	    export HPC_FFLAGS="-Ofast -mcpu=native"
+	    export HPC_CFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_CXXFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_FCFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_FFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
 	else
 	    export HPC_CFLAGS="-Ofast -march=native"
 	    export HPC_CXXFLAGS="-Ofast -march=native"
@@ -475,10 +475,10 @@ case ${HPC_COMPILER} in
 	sysgcc_lib_search_loc="/usr/lib/gcc/${HPC_HOST_TARGET}"
 
 
-	export HPC_CFLAGS="-Ofast -mcpu=native"
-	export HPC_CXXFLAGS="-Ofast -mcpu=native"
-	export HPC_FCFLAGS="-Ofast -mcpu=native"
-	export HPC_FFLAGS="-Ofast -mcpu=native"
+	export HPC_CFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	export HPC_CXXFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	export HPC_FCFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	export HPC_FFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
 	export HPC_LDFLAGS="-L${ARMPL_DIR}/lib -armpl=${PROG_MODEL} -lamath -lm -lastring"
 
 	export HPC_LLIBS="-L${ARMPL_DIR}/lib -armpl=${PROG_MODEL} -lamath -lm -lastring"

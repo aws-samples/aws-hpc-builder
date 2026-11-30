@@ -25,6 +25,7 @@ install_netcdf_c()
 {
     echo "zzz *** $(date) *** Build ${NETCDF_C_SRC%.tar.gz}"
     sudo rm -rf "${NETCDF_C_SRC%.tar.gz}"
+    verify_sources "${NETCDF_C_SRC}" || exit 1
     tar xf "${NETCDF_C_SRC}"
     cd "${NETCDF_C_SRC%.tar.gz}"
 

@@ -58,6 +58,7 @@ install_hdf5()
 {
     echo "zzz *** $(date) *** Build ${HDF5_SRC%.tar.gz}"
     sudo rm -rf "${HDF5_SRC%.tar.gz}" ${HDF5_SRC%.tar.gz}-build
+    verify_sources "${HDF5_SRC}" || exit 1
     tar xf "${HDF5_SRC}"
 
     if [ -f ../patch/hdf5/hdf5-${JASPER_VERSION}.patch ]
