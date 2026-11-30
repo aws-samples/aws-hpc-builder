@@ -109,7 +109,7 @@ obsgrid_gnu_menu_choice()
 # GCC 11.5 -O2 build (CONUS T2 RMSE about 0.5% of its spread).
 wrf_opt_mode()
 {
-    case "${HPC_OPT_PROFILE:-fast}" in
+    case "${HPC_OPT_PROFILE:-ieee}" in
 	fast) echo "dm+sm" ;;
 	*) echo "dmpar" ;;
     esac
@@ -119,7 +119,7 @@ wrf_opt_mode()
 apply_wrf_opt_profile()
 {
     local f=$1 target=${HPC_CPU_TARGET:-native}
-    case "${HPC_OPT_PROFILE:-fast}" in
+    case "${HPC_OPT_PROFILE:-ieee}" in
 	ieee)
 	    sed -i -E "s|^FCOPTIM[[:space:]]*=.*|FCOPTIM         =       -O3 -mcpu=${target} -funroll-loops|" "${f}"
 	    sed -i -E "s|^LDFLAGS_LOCAL[[:space:]]*=.*|LDFLAGS_LOCAL   =|" "${f}"
@@ -132,6 +132,6 @@ apply_wrf_opt_profile()
 	    return 1
 	    ;;
     esac
-    echo "zzz *** $(date) *** WRF optimisation profile ${HPC_OPT_PROFILE:-fast}:"
+    echo "zzz *** $(date) *** WRF optimisation profile ${HPC_OPT_PROFILE:-ieee}:"
     grep -E '^(FCOPTIM|LDFLAGS_LOCAL)' "${f}"
 }

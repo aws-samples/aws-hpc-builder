@@ -25,7 +25,7 @@ install_sys_dependency_for_wps()
     # packages for build wps
     case ${S_VERSION_ID} in
 	7)
-	    sudo yum -y update
+	    hpc_system_update
 	    sudo yum -y install mesa-libgbm at-spi gtk3 xdg-utils libnotify libxcb \
 		libXrender-devel expat-devel libX11-devel freetype-devel fontconfig-devel expat-devel libXext-devel pixman-devel cairo-devel
 
@@ -40,8 +40,7 @@ install_sys_dependency_for_wps()
 	    esac
 	    ;;
 	8)
-	    sudo $(dnf check-release-update 2>&1 | grep "dnf update --releasever" | tail -n1) -y 2> /dev/null
-	    sudo dnf -y update
+	    hpc_system_update
 	    sudo dnf -y install mesa-libgbm at-spi gtk3 xdg-utils libnotify libxcb jasper-devel \
 		libXrender-devel expat-devel libX11-devel freetype-devel fontconfig-devel expat-devel libXext-devel pixman-devel cairo-devel
 

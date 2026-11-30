@@ -201,7 +201,7 @@ install_sys_dependency_for_compiler()
     # packages for install Intel OneAPI compiler and toolchains
     case ${S_VERSION_ID} in
 	7)
-	    sudo yum -y update
+	    hpc_system_update
 	    #sudo yum -y install hdf5-devel zlib-devel libcurl-devel cmake3 m4 openmpi-devel libxml2-devel libtirpc-devel bzip2-devel jasper-devel libpng-devel zlib-devel libjpeg-turbo-devel tmux patch git
 	    sudo yum -y install \
 		gcc gcc-c++ gcc-gfortran make bison flex gmp-devel libmpc-devel mpfr-devel texinfo \
@@ -230,8 +230,7 @@ install_sys_dependency_for_compiler()
 	    # packages for build wrf
 	    # packages for build wps
 	    # packages for install Intel OneAPI compiler and toolchains
-	    sudo $(dnf check-release-update 2>&1 | grep "dnf update --releasever" | tail -n1) -y 2> /dev/null
-	    sudo dnf -y update
+	    hpc_system_update
 	    sudo dnf -y install \
 		gcc gcc-c++ gcc-gfortran make bison flex gmp-devel libmpc-devel mpfr-devel texinfo isl-devel \
 		ninja-build \

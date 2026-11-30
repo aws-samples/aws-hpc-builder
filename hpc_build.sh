@@ -7,6 +7,10 @@ check_os_version()
     eval  "$(cat /etc/os-release | grep "^NAME=\|VERSION_ID=")"
     VERSION_ID=$(echo ${VERSION_ID} | cut -f1 -d.)
     S_NAME="${NAME}"
+    if [ "${NAME}" == "Amazon Linux" ] && [ "${VERSION_ID}" == "2" ]
+    then
+	echo "WARNING: Amazon Linux 2 reached end of life on 2026-06-30 and is no longer tested; use Amazon Linux 2023" | tee -a ${HPC_BUILD_LOG:-/dev/null}
+    fi
 
     case ${NAME} in
 	"Amazon Linux"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux"|"Alibaba Cloud Linux"|"Alibaba Cloud Linux (Aliyun Linux)")
@@ -42,6 +46,53 @@ check_os_version()
 	*)
 	    echo "Unsupported Linux system: ${NAME} ${VERSION_ID}"
 	    exit 1
+	    ;;
+    esac
+}
+
+# Full OS updates and release upgrades are not needed to build any module, and on
+# ParallelCluster AMIs they can move the kernel away from the installed Lustre client and
+# EFA driver. Modules call this instead of "dnf/yum update"; opt in with HPC_SYSTEM_UPDATE=1.
+hpc_system_update()
+{
+    if [ "${HPC_SYSTEM_UPDATE}" != "1" ]
+    then
+	return 0
+    fi
+    if command -v dnf > /dev/null 2>&1
+    then
+	# Take only the release version from the dnf hint; its text never becomes a command line.
+	local releasever
+	releasever=$(dnf check-release-update 2>&1 | grep -oE 'dnf update --releasever=[0-9][0-9.]*' | tail -n1 | cut -d= -f2)
+	if [ -n "${releasever}" ]
+	then
+	    sudo dnf -y update --releasever="${releasever}" 2> /dev/null
+	fi
+	sudo dnf -y update
+    else
+	sudo yum -y update
+    fi
+}
+
+# Everything under /fsx is meant to be shared from FSx for Lustre: compilers, libraries and
+# applications record absolute paths (RPATH, MPI wrappers, .la files) at build time, so a
+# stack built on a local /fsx directory cannot be copied to FSx later. Refuse that case.
+check_prefix_filesystem()
+{
+    case "${PREFIX}" in
+	/fsx|/fsx/*)
+	    if ! findmnt -n -t lustre /fsx > /dev/null 2>&1
+	    then
+		if [ "${HPC_ALLOW_LOCAL_PREFIX}" == "1" ]
+		then
+		    echo "WARNING: /fsx is not a Lustre mount; building on local storage because HPC_ALLOW_LOCAL_PREFIX=1"
+		else
+		    echo "ERROR: PREFIX=${PREFIX} is under /fsx but /fsx is not mounted as FSx for Lustre."
+		    echo "       Mount FSx first: sudo mount -t lustre -o noatime,flock <fsx-dns>@tcp:/<mountname> /fsx"
+		    echo "       or set HPC_ALLOW_LOCAL_PREFIX=1 to build on local storage anyway."
+		    exit 1
+		fi
+	    fi
 	    ;;
     esac
 }
@@ -262,7 +313,7 @@ update_world()
 # to run binaries on an older Graviton generation than they were compiled for.
 record_build_info()
 {
-    echo "${1} cpu_target=${HPC_CPU_TARGET:-native} build_cpu_part=$(awk '/^CPU part/{print $NF; exit}' /proc/cpuinfo) opt_profile=${HPC_OPT_PROFILE:-fast} built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | \
+    echo "${1} cpu_target=${HPC_CPU_TARGET:-native} build_cpu_part=$(awk '/^CPU part/{print $NF; exit}' /proc/cpuinfo) opt_profile=${HPC_OPT_PROFILE:-ieee} built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | \
 	sudo tee -a ${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/.build-info > /dev/null 2>&1
 }
 
@@ -444,6 +495,7 @@ main()
     fi
 
     HPC_PREFIX="${PREFIX}/${SARCH}"
+    check_prefix_filesystem
     sudo mkdir -p ${HPC_PREFIX}
 
     get_compiler
@@ -545,10 +597,12 @@ hpc_builder_help()
     echo "     display this page"
     echo "Environment:"
     echo "  HPC_CPU_TARGET=native|neoverse-v1|neoverse-v2   aarch64 -mcpu target (default native)"
-    echo "  HPC_OPT_PROFILE=fast|ieee  WRF/WRFDA flags on aarch64 GNU: -Ofast + ArmPL (default, needs ulimit -s unlimited) or -O3 -mcpu"
+    echo "  HPC_OPT_PROFILE=ieee|fast  WRF/WRFDA flags on aarch64 GNU: -O3 -mcpu (default) or -Ofast + ArmPL (needs ulimit -s unlimited)"
     echo "  HPC_SRC_CACHE=<dir>        source archives to use instead of downloading"
     echo "  HPC_SRC_S3=s3://bucket/p   copy the archives in modules/sources.lock from this prefix into HPC_SRC_CACHE first"
     echo "  HPC_UNPINNED_SOURCES=\"<name> ...\"  archives (or noahmp-<ver>, git) allowed without a sha256 pin"
+    echo "  HPC_SYSTEM_UPDATE=1        run dnf/yum update before installing packages (off by default)"
+    echo "  HPC_ALLOW_LOCAL_PREFIX=1   allow a PREFIX under /fsx when /fsx is not FSx for Lustre"
     exit -1
 }
 
@@ -563,10 +617,11 @@ HPC_USE_VENDOR_COMPILER=true
 # generation the binaries must run on when compute nodes differ from the build host
 # (neoverse-v1: Graviton3/3E, neoverse-v2: Graviton4).
 export HPC_CPU_TARGET=${HPC_CPU_TARGET:-native}
+# Full system updates (dnf/yum update) before installing packages: off by default, see hpc_system_update
+export HPC_SYSTEM_UPDATE=${HPC_SYSTEM_UPDATE:-0}
 # WRF/WRFDA optimisation profile on aarch64 GNU compilers, see scripts/wrf_common.sh:
-# fast (default, the -Ofast + ArmPL flags of patch/wrf, needs ulimit -s unlimited) or ieee
-# (-O3 -mcpu, IEEE floating point)
-export HPC_OPT_PROFILE=${HPC_OPT_PROFILE:-fast}
+# ieee (default, -O3 -mcpu, IEEE floating point) or fast (-Ofast + ArmPL, needs ulimit -s unlimited)
+export HPC_OPT_PROFILE=${HPC_OPT_PROFILE:-ieee}
 case "${HPC_OPT_PROFILE}" in
     ieee|fast) ;;
     *) echo "HPC_OPT_PROFILE must be ieee or fast, got ${HPC_OPT_PROFILE}"; exit 1 ;;
@@ -665,3 +720,4 @@ main
 # * Version 9.0 * Rename project from WRF Builder to HPC builder, standardizes and modularizes the build procedure, add osu support
 # * Version 9.1 * Support build VASP on Aarch64(with new module scalapack) and update Intel compiler to 2022.4, AMD compiler to 4.0.0
 # * Version 10.0 * Refactor the application to support various MPI implementations, all new program are installed into ${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI} now
+# * Version 11.0 * Amazon Linux 2023 + FSx for Lustre: no system update by default, refuse a local /fsx prefix, source cache (HPC_SRC_CACHE/HPC_SRC_S3) with sha256 checks, HPC_CPU_TARGET, WRF/WPS/WRFDA 4.6.0, new OBSGRID module

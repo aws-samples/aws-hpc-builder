@@ -28,7 +28,7 @@ install_sys_dependency_for_openfoam()
 {
     case ${S_VERSION_ID} in
         7)
-            sudo yum -y update
+            hpc_system_update
             case  "${S_NAME}" in
                 "Alibaba Cloud Linux (Aliyun Linux)"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
                     sudo yum -y install tmux git gmp-devel mpfr-devel
@@ -39,8 +39,7 @@ install_sys_dependency_for_openfoam()
             esac
             ;;
         8)
-            sudo $(dnf check-release-update 2>&1 | grep "dnf update --releasever" | tail -n1) -y 2> /dev/null
-            sudo dnf -y update
+            hpc_system_update
             sudo dnf -y install tmux git gmp-devel
             case  "${S_NAME}" in
                 "Alibaba Cloud Linux"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
