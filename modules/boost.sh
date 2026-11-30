@@ -57,7 +57,7 @@ download_boost() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://archives.boost.io/release/${BOOST_VERSION}/source/${BOOST_SRC}"
+	    curl --retry 3 -JLO "https://archives.boost.io/release/${BOOST_VERSION}/source/${BOOST_SRC}"
 	    return $?
        	fi
     fi

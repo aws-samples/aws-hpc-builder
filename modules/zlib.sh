@@ -47,6 +47,7 @@ download_zlib() {
     echo "zzz *** $(date) *** Downloading source code ${ZLIB_SRC}"
     if [ "${ZLIB_VERSION}" == "git" ]
     then
+	unpinned_allowed git || { echo "ERROR: ZLIB_VERSION=git clones an unpinned tree; add git to HPC_UNPINNED_SOURCES"; return 1; }
 	git clone https://github.com/zlib-ng/zlib-ng.git
 	return $?
     else
@@ -54,7 +55,7 @@ download_zlib() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/${ZLIB_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/${ZLIB_VERSION}.tar.gz"
 	    return $?
        	fi
     fi
@@ -68,6 +69,7 @@ install_zlib()
 	mv zlib-ng zlib-ng-${ZLIB_VERSION}
     else
 	sudo rm -rf ${ZLIB_SRC%.tar.gz}
+	verify_sources "${ZLIB_SRC}" || exit 1
 	tar xf ${ZLIB_SRC}
     fi
 

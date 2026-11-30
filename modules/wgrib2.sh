@@ -10,7 +10,7 @@ install_sys_dependency_for_wgrib2()
 {
     case ${S_VERSION_ID} in
 	7)
-	    sudo yum -y update
+	    hpc_system_update
 	    case  "${S_NAME}" in
 		"Alibaba Cloud Linux (Aliyun Linux)"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
 		    sudo yum -y install tmux git
@@ -21,8 +21,7 @@ install_sys_dependency_for_wgrib2()
 	    esac
 	    ;;
 	8)
-	    sudo $(dnf check-release-update 2>&1 | grep "dnf update --releasever" | tail -n1) -y 2> /dev/null
-	    sudo dnf -y update
+	    hpc_system_update
 	    sudo dnf -y install tmux git
 	    case  "${S_NAME}" in
 		"Alibaba Cloud Linux"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
@@ -49,7 +48,7 @@ download_wgrib2()
     then
         return
     else
-	curl --retry 3 -JLOk https://www.ftp.cpc.ncep.noaa.gov/wd51we/wgrib2/${WGRIB2_SRC}
+	curl --retry 3 -JLO https://www.ftp.cpc.ncep.noaa.gov/wd51we/wgrib2/${WGRIB2_SRC}
 	return $?
     fi
 }

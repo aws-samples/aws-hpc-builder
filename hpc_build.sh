@@ -7,6 +7,10 @@ check_os_version()
     eval  "$(cat /etc/os-release | grep "^NAME=\|VERSION_ID=")"
     VERSION_ID=$(echo ${VERSION_ID} | cut -f1 -d.)
     S_NAME="${NAME}"
+    if [ "${NAME}" == "Amazon Linux" ] && [ "${VERSION_ID}" == "2" ]
+    then
+	echo "WARNING: Amazon Linux 2 reached end of life on 2026-06-30 and is no longer tested; use Amazon Linux 2023" | tee -a ${HPC_BUILD_LOG:-/dev/null}
+    fi
 
     case ${NAME} in
 	"Amazon Linux"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux"|"Alibaba Cloud Linux"|"Alibaba Cloud Linux (Aliyun Linux)")
@@ -46,6 +50,235 @@ check_os_version()
     esac
 }
 
+# Full OS updates and release upgrades are not needed to build any module, and on
+# ParallelCluster AMIs they can move the kernel away from the installed Lustre client and
+# EFA driver. Modules call this instead of "dnf/yum update"; opt in with HPC_SYSTEM_UPDATE=1.
+hpc_system_update()
+{
+    if [ "${HPC_SYSTEM_UPDATE}" != "1" ]
+    then
+	return 0
+    fi
+    if command -v dnf > /dev/null 2>&1
+    then
+	# Take only the release version from the dnf hint; its text never becomes a command line.
+	local releasever
+	releasever=$(dnf check-release-update 2>&1 | grep -oE 'dnf update --releasever=[0-9][0-9.]*' | tail -n1 | cut -d= -f2)
+	if [ -n "${releasever}" ]
+	then
+	    sudo dnf -y update --releasever="${releasever}" 2> /dev/null
+	fi
+	sudo dnf -y update
+    else
+	sudo yum -y update
+    fi
+}
+
+# Everything under /fsx is meant to be shared from FSx for Lustre: compilers, libraries and
+# applications record absolute paths (RPATH, MPI wrappers, .la files) at build time, so a
+# stack built on a local /fsx directory cannot be copied to FSx later. Refuse that case.
+check_prefix_filesystem()
+{
+    case "${PREFIX}" in
+	/fsx|/fsx/*)
+	    if ! findmnt -n -t lustre /fsx > /dev/null 2>&1
+	    then
+		if [ "${HPC_ALLOW_LOCAL_PREFIX}" == "1" ]
+		then
+		    echo "WARNING: /fsx is not a Lustre mount; building on local storage because HPC_ALLOW_LOCAL_PREFIX=1"
+		else
+		    echo "ERROR: PREFIX=${PREFIX} is under /fsx but /fsx is not mounted as FSx for Lustre."
+		    echo "       Mount FSx first: sudo mount -t lustre -o noatime,flock <fsx-dns>@tcp:/<mountname> /fsx"
+		    echo "       or set HPC_ALLOW_LOCAL_PREFIX=1 to build on local storage anyway."
+		    exit 1
+		fi
+	    fi
+	    ;;
+    esac
+}
+
+# Source cache for hosts with slow access to upstream sites (for example AWS China regions).
+#   HPC_SRC_CACHE  directory holding source archives under their usual file names
+#   HPC_SRC_S3     s3:// prefix holding the archives listed in modules/sources.lock; each one is
+#                  copied into HPC_SRC_CACHE first. Only s3:GetObject on the prefix is needed (no
+#                  s3:ListBucket), which is what ParallelCluster S3Access grants to cluster nodes.
+# The pinned archives found in the cache are copied into the build directory, so the download_*
+# functions of their modules find them; nothing else is taken from the cache.
+# The cache's files are built and installed as root: it must be a real directory (not a
+# symlink) that belongs to root or the build user and that nobody else can write. Checked
+# before anything is written into it or read from it.
+check_src_cache()
+{
+    local owner mode
+    if [ -L "${HPC_SRC_CACHE}" ] || [ ! -d "${HPC_SRC_CACHE}" ]
+    then
+	echo "ERROR: HPC_SRC_CACHE=${HPC_SRC_CACHE} must be a directory, not a symlink" | tee -a ${HPC_BUILD_LOG}
+	return 1
+    fi
+    read -r owner mode < <(stat -c '%u %a' "${HPC_SRC_CACHE}")
+    if { [ "${owner}" != 0 ] && [ "${owner}" != "$(id -u)" ]; } || (( 8#${mode} & 8#022 ))
+    then
+	echo "ERROR: HPC_SRC_CACHE=${HPC_SRC_CACHE} must belong to root or $(id -un) and not be group/world writable" | tee -a ${HPC_BUILD_LOG}
+	return 1
+    fi
+    # and nobody else may be able to rename it or a directory above it: every parent belongs to
+    # root or the build user and is not group/world writable, unless it has the sticky bit
+    local d
+    d=$(dirname "$(readlink -f "${HPC_SRC_CACHE}")")
+    while :
+    do
+	read -r owner mode < <(stat -c '%u %A' "${d}" 2>/dev/null) || { echo "ERROR: cannot check ${d}" | tee -a ${HPC_BUILD_LOG}; return 1; }
+	if { [ "${owner}" != 0 ] && [ "${owner}" != "$(id -u)" ]; } || \
+	   { [ "${mode:9:1}" != t ] && { [ "${mode:5:1}" == w ] || [ "${mode:8:1}" == w ]; }; }
+	then
+	    echo "ERROR: ${d} (above HPC_SRC_CACHE) can be changed by other users; use a cache under a directory of root or $(id -un)" | tee -a ${HPC_BUILD_LOG}
+	    return 1
+	fi
+	[ "${d}" == / ] && break
+	d=$(dirname "${d}")
+    done
+}
+
+seed_source_cache()
+{
+    if [ -n "${HPC_SRC_S3}" ]
+    then
+	HPC_SRC_CACHE=${HPC_SRC_CACHE:-${PREFIX}/src-cache}
+	if [ ! -e "${HPC_SRC_CACHE}" ] && [ ! -L "${HPC_SRC_CACHE}" ]
+	then
+	    sudo install -d -o root -g root -m 0755 "${HPC_SRC_CACHE}"
+	fi
+	check_src_cache || exit 1
+	echo "zzz *** $(date) *** Fetch source cache ${HPC_SRC_S3} -> ${HPC_SRC_CACHE}" | tee -a ${HPC_BUILD_LOG}
+	local sha name url
+	while read -r sha name url
+	do
+	    case "${sha}" in ""|\#*) continue ;; esac
+	    [ -s "${HPC_SRC_CACHE}/${name}" ] && continue
+	    if sudo --preserve-env=AWS_PROFILE,AWS_REGION,AWS_DEFAULT_REGION env aws s3 cp --only-show-errors \
+		    "${HPC_SRC_S3%/}/${name}" "${HPC_SRC_CACHE}/${name}.part" >> ${HPC_BUILD_LOG} 2>&1
+	    then
+		sudo mv "${HPC_SRC_CACHE}/${name}.part" "${HPC_SRC_CACHE}/${name}"
+	    else
+		sudo rm -f "${HPC_SRC_CACHE}/${name}.part"
+		echo "WARNING: could not copy ${name} from ${HPC_SRC_S3}; it will be downloaded from upstream" | tee -a ${HPC_BUILD_LOG}
+	    fi
+	done < ../modules/sources.lock
+    fi
+    if [ -z "${HPC_SRC_CACHE}" ] || [ ! -d "${HPC_SRC_CACHE}" ]
+    then
+	return
+    fi
+    check_src_cache || exit 1
+    # Only archives pinned in modules/sources.lock are taken from the cache. Each is copied into
+    # the build directory and the copy is checked, so the bytes checked are the bytes extracted;
+    # other files there are ignored. A cached archive that does not match stops the build
+    # before anything is compiled (the cache file is left for the operator to replace).
+    # Each module checks its archive again before extracting it.
+    local sha name url
+    while read -r sha name url
+    do
+	case "${sha}" in ""|\#*) continue ;; esac
+	[ -f "${HPC_SRC_CACHE}/${name}" ] || continue
+	if [ ! -e "${name}" ]
+	then
+	    cp "${HPC_SRC_CACHE}/${name}" "${name}.part" && mv "${name}.part" "${name}" || { rm -f "${name}.part"; exit 1; }
+	fi
+	if ! verify_sources "${name}"
+	then
+	    echo "ERROR: ${HPC_SRC_CACHE}/${name} does not match modules/sources.lock; replace or delete it and rerun" | tee -a ${HPC_BUILD_LOG}
+	    exit 1
+	fi
+    done < ../modules/sources.lock
+}
+
+sha256_of()
+{
+    sha256sum "$1" | awk '{print $1}'
+}
+
+# HPC_UNPINNED_SOURCES: space-separated names that may be built without a pin, each one chosen
+# explicitly: an archive file name (e.g. WRF-4.6.1.tar.gz), noahmp-<WRF version>, or git (for
+# WRF/WPS/WRFDA version "git"). Everything else must match modules/sources.lock.
+unpinned_allowed()
+{
+    local item items
+    # split on blanks without pathname expansion: "*" must not match the archives in the build dir
+    read -r -a items <<< "${HPC_UNPINNED_SOURCES}"
+    for item in "${items[@]}"
+    do
+	if [[ "${item}" == *[\*\?\[]* ]]
+	then
+	    echo "ERROR: HPC_UNPINNED_SOURCES takes exact names, not patterns: ${item}" | tee -a ${HPC_BUILD_LOG} 1>&2
+	    return 1
+	fi
+	[ "${item}" == "$1" ] && return 0
+    done
+    return 1
+}
+
+# Check archives against modules/sources.lock ("<sha256> <file> <url>" per line) by content:
+# a file with the pinned sha256 is the pinned archive wherever it came from. Modules call this
+# with the exact archive they are about to extract. A file that is missing or not listed stops
+# the build unless its name is in HPC_UNPINNED_SOURCES. A mismatch removes the file and stops
+# the build.
+verify_sources()
+{
+    local name expected actual
+    if [ $# -eq 0 ]
+    then
+	echo "ERROR: verify_sources: no archive given" | tee -a ${HPC_BUILD_LOG}
+	return 1
+    fi
+    for name in "$@"
+    do
+	if [ ! -f "${name}" ]
+	then
+	    echo "ERROR: source archive ${name} not found in $(pwd)" | tee -a ${HPC_BUILD_LOG}
+	    return 1
+	fi
+	expected=$(awk -v n="${name}" '$1 !~ /^#/ && $2 == n {print $1}' ../modules/sources.lock 2>/dev/null)
+	if [ -z "${expected}" ]
+	then
+	    if unpinned_allowed "${name}"
+	    then
+		echo "WARNING: ${name} is not pinned in modules/sources.lock; using it unchecked (listed in HPC_UNPINNED_SOURCES)" | tee -a ${HPC_BUILD_LOG}
+		continue
+	    fi
+	    echo "ERROR: no sha256 pinned for ${name} in modules/sources.lock. Add \"<sha256> ${name} <url>\" there, or add ${name} to HPC_UNPINNED_SOURCES to build it unchecked." | tee -a ${HPC_BUILD_LOG}
+	    return 1
+	fi
+	actual=$(sha256_of "${name}")
+	if [ "${actual}" != "${expected}" ]
+	then
+	    echo "ERROR: checksum mismatch for ${name}: got ${actual}, expected ${expected} (modules/sources.lock)" | tee -a ${HPC_BUILD_LOG}
+	    rm -f "${name}"
+	    return 1
+	fi
+	echo "zzz *** $(date) *** sha256 ok ${name}" >> ${HPC_BUILD_LOG}
+    done
+}
+
+# Every module of a stack must be built with the stack compiler. With a vendor compiler that
+# lives under ${HPC_PREFIX}/opt, a broken module environment would otherwise fall back to the
+# system gcc without any error.
+check_stack_compiler()
+{
+    case "${HPC_COMPILER}" in
+	"armgcc"|"armclang"|"gcc"|"clang")
+	    local cc_path
+	    cc_path=$(readlink -f "$(command -v ${CC:-gcc})" 2>/dev/null)
+	    if [[ "${cc_path}" != ${HPC_PREFIX}/opt/* ]]
+	    then
+		echo "ERROR: ${HPC_COMPILER} stack, but the C compiler is ${cc_path:-not found} (expected under ${HPC_PREFIX}/opt)." | tee -a ${HPC_BUILD_LOG}
+		echo "       Check the module environment: module avail; module list" | tee -a ${HPC_BUILD_LOG}
+		exit 1
+	    fi
+	    echo "zzz *** $(date) *** Stack compiler: ${cc_path} ($(${CC:-gcc} -dumpversion))" | tee -a ${HPC_BUILD_LOG}
+	    ;;
+    esac
+}
+
 change_workdir()
 {
     mkdir -p ${WORKDIR}
@@ -74,6 +307,14 @@ get_compiler()
 update_world()
 {
     echo "${1}" | sudo tee -a ${HPC_PREFIX}/.world > /dev/null 2>&1
+}
+
+# One line per installed module: the CPU it was built for, so scripts/wrf_verify.sh can refuse
+# to run binaries on an older Graviton generation than they were compiled for.
+record_build_info()
+{
+    echo "${1} cpu_target=${HPC_CPU_TARGET:-native} build_cpu_part=$(awk '/^CPU part/{print $NF; exit}' /proc/cpuinfo) opt_profile=${HPC_OPT_PROFILE:-ieee} built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | \
+	sudo tee -a ${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/.build-info > /dev/null 2>&1
 }
 
 search_world()
@@ -132,7 +373,8 @@ build_hpc_module()
 	then
 	    unset_compiler_env
 	fi
-	download_$(echo ${module} | tr '-' '_') >> ${HPC_BUILD_LOG} 2>&1 && install_$(echo ${module} | tr '-' '_') >> ${HPC_BUILD_LOG} 2>&1 
+	download_$(echo ${module} | tr '-' '_') >> ${HPC_BUILD_LOG} 2>&1 && \
+	    install_$(echo ${module} | tr '-' '_') >> ${HPC_BUILD_LOG} 2>&1 
 	if [ $? -eq 0 ] 
 	then
 	    # Intel MPI only avaiable on X86_64(Intel) and AMD64 platforms
@@ -165,6 +407,7 @@ build_hpc_module()
 		done
 	    else
 		update_world ${HPC_COMPILER}-${HPC_MPI}-${module}-${MODULE_VERSION}
+		record_build_info ${module}-${MODULE_VERSION}
 	    fi
 	
 	    if [ -f ../scripts/submit_${module}_template.sbatch ] || [ -f ../scripts/submit_${module}_${SARCH}_template.sbatch ]
@@ -190,33 +433,46 @@ build_hpc_module()
 
 install_sys_scripts()
 {
-    mkdir -p ${PREFIX}/{log,spooler}
+    # job log and spool directories, owned by the user who builds the stack (root when
+    # hpc_build.sh itself runs as root); not writable by other users inside the shared prefix
+    sudo install -d -o "$(id -un)" -m 0755 ${PREFIX}/log ${PREFIX}/spooler
     sudo mkdir -p ${PREFIX}/scripts
-    sed s"%XXPREFIXXX%${PREFIX}%g" ../scripts/env_template.sh > /tmp/env.sh
-    sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/env.sh
+    install_rendered_script ../scripts/env_template.sh ${PREFIX}/scripts/env.sh || exit 1
     sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/compiler.sh
     sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/mpi_settings.sh
+    sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/wrf_verify.sh
     #sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/test.sh
     #sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/submit_wrf.sbatch
     #sudo install -m 755 -D -t ${PREFIX}/scripts ../scripts/submit_vasp.sh
 }
 
 
+# Render a template with PREFIX and install it root-owned. The rendered copy goes to a file
+# that mktemp creates exclusively, so nothing another user put under a fixed /tmp name is
+# ever installed by root.
+install_rendered_script()
+{
+    local tmp rc=0
+    tmp=$(mktemp) || return 1
+    sed s"%XXPREFIXXX%${PREFIX}%g" "$1" > "${tmp}" && \
+	sudo install -m 755 -o root -g root -D "${tmp}" "$2" || rc=1
+    rm -f "${tmp}"
+    [ ${rc} -eq 0 ] || echo "ERROR: could not install $2" 1>&2
+    return ${rc}
+}
+
 install_module_script()
 {
     if [ -f ../scripts/submit_${module}_${SARCH}_template.${1} ]
     then
-	sed s"%XXPREFIXXX%${PREFIX}%g" ../scripts/submit_${module}_${SARCH}_template.${1} > /tmp/submit_${module}_${SARCH}.${1}
-	sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/submit_${module}_${SARCH}.${1}
+	install_rendered_script ../scripts/submit_${module}_${SARCH}_template.${1} ${PREFIX}/scripts/submit_${module}_${SARCH}.${1} || exit 1
     fi
 
     if [ -f ../scripts/submit_${module}_template.${1} ]
     then
-	sed s"%XXPREFIXXX%${PREFIX}%g" ../scripts/submit_${module}_template.${1} > /tmp/submit_${module}.${1}
-	sudo install -m 755 -D -t ${PREFIX}/scripts /tmp/submit_${module}.${1}
+	install_rendered_script ../scripts/submit_${module}_template.${1} ${PREFIX}/scripts/submit_${module}.${1} || exit 1
     fi
 }
-
 check_and_uninstall_gcc10()
 {
     if [ ${GCC10_INSTALLED} -eq 1 ] && ([ "${HPC_COMPILER}" == "clang" ] ||  [ "${HPC_COMPILER}" == "armclang" ] || [ "${HPC_COMPILER}" == "amdclang" ])
@@ -237,7 +493,7 @@ main()
 {
     if [ ${LIST_MODULE} -eq 1 ]
     then
-	ls modules | grep -v modules.dep | sed "s/.sh//g"
+	ls modules/*.sh | xargs -n1 basename | sed "s/\.sh$//"
 	exit 0
     fi
 
@@ -249,6 +505,7 @@ main()
     fi
 
     HPC_PREFIX="${PREFIX}/${SARCH}"
+    check_prefix_filesystem
     sudo mkdir -p ${HPC_PREFIX}
 
     get_compiler
@@ -263,6 +520,8 @@ main()
     HPC_BUILD_LOG="$(pwd)/${WORKDIR}/.hpc_build-${SARCH}-${HPC_COMPILER}-${HPC_MPI}.log"
 
     change_workdir
+
+    seed_source_cache
 
     install_sys_scripts
  
@@ -299,6 +558,7 @@ main()
 
 	source ../scripts/compiler.sh
 	set_compiler_env
+	check_stack_compiler
 	fix_lib_missing
 
 	export PATH=${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/${HPC_TARGET}/bin:${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/bin:${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}/usr/local/bin:${PATH}
@@ -309,6 +569,8 @@ main()
 	then
 	    export LD_LIBRARY_PATH=/opt/amazon/efa/lib64:${LD_LIBRARY_PATH}
 	fi
+	# only absolute entries (an empty one would mean the current directory)
+	export LD_LIBRARY_PATH=$(printf '%s' "${LD_LIBRARY_PATH}" | tr ':' '\n' | grep '^/' | paste -sd: -)
 
 	build_hpc_module ${MODULES} ${TARGET_MODULE_VERSION}
     fi
@@ -345,6 +607,14 @@ hpc_builder_help()
     echo "     List installed modules"
     echo "  -h"
     echo "     display this page"
+    echo "Environment:"
+    echo "  HPC_CPU_TARGET=native|neoverse-v1|neoverse-v2   aarch64 -mcpu target (default native)"
+    echo "  HPC_OPT_PROFILE=ieee|fast  WRF/WRFDA flags on aarch64 GNU: -O3 -mcpu (default) or -Ofast + ArmPL (needs ulimit -s unlimited)"
+    echo "  HPC_SRC_CACHE=<dir>        source archives to use instead of downloading"
+    echo "  HPC_SRC_S3=s3://bucket/p   copy the archives in modules/sources.lock from this prefix into HPC_SRC_CACHE first"
+    echo "  HPC_UNPINNED_SOURCES=\"<name> ...\"  archives (or noahmp-<ver>, git) allowed without a sha256 pin"
+    echo "  HPC_SYSTEM_UPDATE=1        run dnf/yum update before installing packages (off by default)"
+    echo "  HPC_ALLOW_LOCAL_PREFIX=1   allow a PREFIX under /fsx when /fsx is not FSx for Lustre"
     exit -1
 }
 
@@ -355,6 +625,19 @@ LIST_MODULE=0
 LIST_INSTALLED=0
 HPC_MODULE=compiler
 HPC_USE_VENDOR_COMPILER=true
+# -mcpu value for aarch64 builds. "native" tunes for the build host; set the oldest Graviton
+# generation the binaries must run on when compute nodes differ from the build host
+# (neoverse-v1: Graviton3/3E, neoverse-v2: Graviton4).
+export HPC_CPU_TARGET=${HPC_CPU_TARGET:-native}
+# Full system updates (dnf/yum update) before installing packages: off by default, see hpc_system_update
+export HPC_SYSTEM_UPDATE=${HPC_SYSTEM_UPDATE:-0}
+# WRF/WRFDA optimisation profile on aarch64 GNU compilers, see scripts/wrf_common.sh:
+# ieee (default, -O3 -mcpu, IEEE floating point) or fast (-Ofast + ArmPL, needs ulimit -s unlimited)
+export HPC_OPT_PROFILE=${HPC_OPT_PROFILE:-ieee}
+case "${HPC_OPT_PROFILE}" in
+    ieee|fast) ;;
+    *) echo "HPC_OPT_PROFILE must be ieee or fast, got ${HPC_OPT_PROFILE}"; exit 1 ;;
+esac
 
 # enable parallel compiling
 MEM_IN_GB=$(($(cat /proc/meminfo | grep "^MemTotal:" | awk '{print $2}') / 1024 / 1024))
@@ -374,7 +657,14 @@ while getopts 'p:c:m:M:i:lLh' OPT; do
         p) PREFIX="$OPTARG";;
 	c) HPC_USE_VENDOR_COMPILER=false; HPC_COMPILER="$OPTARG";;
         i) HPC_MPI="$OPTARG";;
-        m) HPC_MODULE="$OPTARG";;
+        m) HPC_MODULE="$OPTARG"
+	   # the module name becomes file names and is sourced: only names of shipped modules
+	   if [[ ! "${HPC_MODULE}" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*$ ]] || [ ! -f "$(dirname "$0")/modules/${HPC_MODULE}.sh" ]
+	   then
+	       echo "Unknown module: ${HPC_MODULE} (see ./hpc_build.sh -l)"
+	       exit 1
+	   fi
+	   ;;
         M) MODULE_VERSION="$OPTARG";;
 	l) LIST_MODULE=1;;
 	L) LIST_INSTALLED=1;;
@@ -449,3 +739,4 @@ main
 # * Version 9.0 * Rename project from WRF Builder to HPC builder, standardizes and modularizes the build procedure, add osu support
 # * Version 9.1 * Support build VASP on Aarch64(with new module scalapack) and update Intel compiler to 2022.4, AMD compiler to 4.0.0
 # * Version 10.0 * Refactor the application to support various MPI implementations, all new program are installed into ${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI} now
+# * Version 11.0 * Amazon Linux 2023 + FSx for Lustre: no system update by default, refuse a local /fsx prefix, source cache (HPC_SRC_CACHE/HPC_SRC_S3) with sha256 checks, HPC_CPU_TARGET, WRF/WPS/WRFDA 4.6.0, new OBSGRID module

@@ -105,3 +105,5 @@ Rename project from WRF Builder to HPC builder, standardizes and modularizes the
 Support build VASP on Aarch64(with new module scalapack) and update Intel compiler to 2022.4, AMD compiler to 4.0.0
 ## * Version 10.0 *
 Refactor the application to support various MPI implementations, all new program are installed into ${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI} now
+## * Version 11.0 *
+Amazon Linux 2023 on AWS Graviton with FSx for Lustre: no system update by default (HPC_SYSTEM_UPDATE=1 to enable), refuse a /fsx PREFIX that is not FSx for Lustre, source cache (HPC_SRC_CACHE/HPC_SRC_S3) with SHA256 checks from modules/sources.lock and scripts/fetch_sources.sh, HPC_CPU_TARGET for -mcpu, Open MPI 4.1.8 built with libfabric from /opt/amazon/efa, NetCDF-C with HDF5 (NetCDF-4 files readable), HPC_OPT_PROFILE=ieee|fast for WRF/WRFDA on aarch64 (default ieee: dmpar, -O3 -mcpu), relocate Arm Compiler for Linux files that keep /opt/arm and fail when a stack would be built with the system gcc, WRF/WPS/WRFDA 4.6.0 (release archive with Noah-MP, configure option picked by label, parallel compile), new OBSGRID module, scripts/wrf_verify.sh acceptance check

@@ -1,0 +1,16 @@
+# Pinned source archives: <sha256> <file name in the build directory> <upstream URL>
+# The modules of the WRF stack check their archive against this list before extracting it,
+# also when it is taken from HPC_SRC_CACHE/HPC_SRC_S3; scripts/fetch_sources.sh downloads this
+# list to prepare a cache. All entries were downloaded and checked on 2026-11-26. An archive of
+# these modules that is not listed stops the build unless its name is in HPC_UNPINNED_SOURCES.
+035dae8c41a1ac86c8885837978cb712306aa75dc5d26d17aca843b84eaee9f4 arm-compiler-for-linux_24.04_AmazonLinux-2023_aarch64.tar https://developer.arm.com/-/media/Files/downloads/hpc/arm-compiler-for-linux/24-04/arm-compiler-for-linux_24.04_AmazonLinux-2023_aarch64.tar
+fb41086bbed9300baa2f3d7572491facfe5257412fa524ec5a396aa9101d5c62 openmpi-4.1.8.tar.gz https://download.open-mpi.org/release/open-mpi/v4.1/openmpi-4.1.8.tar.gz
+a5d504c0d52e2e2721e7e7d86988dec2e290d723ced2307145dedd06aeb6fef2 zlib-ng-2.1.6.tar.gz https://github.com/zlib-ng/zlib-ng/archive/refs/tags/2.1.6.tar.gz
+28d28290cc2eaf70c8756d391ed8bcc8ab809a895b9a67ea6e89da23a611801a jasper-2.0.33.tar.gz https://github.com/jasper-software/jasper/releases/download/version-2.0.33/jasper-2.0.33.tar.gz
+44c47120e8beeb69f83b2de10203dceb6ef63f253b7859063a60205c8f48ab80 hdf5-hdf5_1.14.4.2.tar.gz https://github.com/HDFGroup/hdf5/archive/refs/tags/hdf5_1.14.4.2.tar.gz
+439e359d09bb93d0e58a6e3f928f39c2eae965b6c97f64e67cd42220d6034f77 pnetcdf-1.12.3.tar.gz https://parallel-netcdf.github.io/Release/pnetcdf-1.12.3.tar.gz
+cf11babbbdb9963f09f55079e0b019f6d0371f52f8e1264a5ba8e9fdab1a6c48 netcdf-c-4.9.2.tar.gz https://downloads.unidata.ucar.edu/netcdf-c/4.9.2/netcdf-c-4.9.2.tar.gz
+40b534e0c81b853081c67ccde095367bd8a5eead2ee883431331674e7aa9509f netcdf-fortran-4.6.1.tar.gz https://github.com/Unidata/netcdf-fortran/archive/refs/tags/v4.6.1.tar.gz
+1bb010f9e20b40d33d9df55a602ea9eb54c5444a7316c00a95e1cc44b209021e WRF-4.6.0.tar.gz https://github.com/wrf-model/WRF/releases/download/v4.6.0/v4.6.0.tar.gz
+ca7bbfc6c28a107c6eb00ded70e693f5c9a3926ecde7656f49e306c9eb9a309b WPS-4.6.0.tar.gz https://github.com/wrf-model/WPS/archive/refs/tags/v4.6.0.tar.gz
+93e3b6f5c2079e67fe065aa330a29edf1c946161db7aa250fb719580ead60612 OBSGRID-d31e8291e98e1a4ae7e2049af14e6942000121f2.tar.gz https://github.com/wrf-model/OBSGRID/archive/d31e8291e98e1a4ae7e2049af14e6942000121f2.tar.gz

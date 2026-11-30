@@ -16,8 +16,8 @@ download_mt_dgemm()
     then
         return
     else
-         #curl --retry 3 -JLk https://www.lanl.gov/projects/crossroads/_assets/docs/micro/mtdgemm-crossroads-v${MT_DEGMM_VERSION}.tgz -o ${MT_DEGMM_SRC}
-         curl --retry 3 -JLk http://phoronix-test-suite.com/benchmark-files/mtdgemm-crossroads-v${MT_DEGMM_VERSION}.tgz -o ${MT_DEGMM_SRC}
+         #curl --retry 3 -JL https://www.lanl.gov/projects/crossroads/_assets/docs/micro/mtdgemm-crossroads-v${MT_DEGMM_VERSION}.tgz -o ${MT_DEGMM_SRC}
+         curl --retry 3 -JL https://phoronix-test-suite.com/benchmark-files/mtdgemm-crossroads-v${MT_DEGMM_VERSION}.tgz -o ${MT_DEGMM_SRC}
          return $?
     fi
 }
@@ -25,6 +25,9 @@ download_mt_dgemm()
 install_mt_dgemm()
 {
     sudo rm -rf ${MT_DEGMM_SRC%.tar.gz}
+    # not pinned in modules/sources.lock: build it only with a sha256 pin there, or with its file
+    # name in HPC_UNPINNED_SOURCES
+    verify_sources "${MT_DEGMM_SRC}" || exit 1
     tar xf ${MT_DEGMM_SRC}
     mv mt-dgemm ${MT_DEGMM_SRC%.tar.gz}
     cd ${MT_DEGMM_SRC%.tar.gz}/src

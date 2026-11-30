@@ -114,38 +114,44 @@ fix_clang_ld()
     fi
 }
 
+# Write /etc/ld.so.conf.d/<name>.conf as root directly (no file in /tmp is trusted) and refresh
+# the loader cache.
+install_ld_conf()
+{
+    [ -n "$2" ] || return 0
+    printf '%s\n' "$2" | sudo tee "/etc/ld.so.conf.d/$1.conf" > /dev/null && \
+	sudo chmod 644 "/etc/ld.so.conf.d/$1.conf" && \
+	sudo ldconfig > /dev/null 2>&1
+}
+
 fix_lib_missing()
 {
     if [ "${HPC_COMPILER}" == "gcc" ]
     then
-        echo "${HPC_PREFIX}/opt/gnu/lib64" > /tmp/libgfortran.conf
-        sudo mv /tmp/libgfortran.conf /etc/ld.so.conf.d/
-        sudo ldconfig > /dev/null 2>&1 
+        ld_conf_dir="${HPC_PREFIX}/opt/gnu/lib64"; ld_conf_name=libgfortran
+        install_ld_conf "${ld_conf_name}" "${ld_conf_dir}"
     elif [ "${HPC_COMPILER}" == "icc" ]
     then
         # Intel 编译器找不到 libimf 的问题: https://stackoverflow.com/questions/70687930/intel-oneapi-2022-libimf-so-no-such-file-or-directory-during-openmpi-compila
         INTEL_ICC_VERSION=$(ls -lhd ${HPC_PREFIX}/opt/intel/oneapi/compiler/latest | awk '{print $NF}')
-        echo "${HPC_PREFIX}/opt/intel/oneapi/compiler/${INTEL_ICC_VERSION}/linux/compiler/lib/intel64_lin/" > /tmp/libimf.conf
-        sudo mv /tmp/libimf.conf /etc/ld.so.conf.d/
-        sudo ldconfig > /dev/null 2>&1 
+        ld_conf_dir="${HPC_PREFIX}/opt/intel/oneapi/compiler/${INTEL_ICC_VERSION}/linux/compiler/lib/intel64_lin/"; ld_conf_name=libimf
+        install_ld_conf "${ld_conf_name}" "${ld_conf_dir}"
     elif [ "${HPC_COMPILER}" == "armgcc" ]
     then
         # ARM 编译器找不到 libgfortran 的问题
         ARM_GCC_VERSION=$(module avail 2>&1 | grep -A1 "${HPC_PREFIX}" | tail -n1 | awk '{print $3}' | sed s"%gnu/%%g")
 	if [ "${HPC_PACKAGE_TYPE}" == "rpm" ]
 	then
-	    echo "${HPC_PREFIX}/opt/gcc-${ARM_GCC_VERSION}_Generic-AArch64_RHEL-${S_VERSION_ID}_aarch64-linux/lib64/" > /tmp/libgfortran.conf
+	    ld_conf_dir="${HPC_PREFIX}/opt/gcc-${ARM_GCC_VERSION}_Generic-AArch64_RHEL-${S_VERSION_ID}_aarch64-linux/lib64/"; ld_conf_name=libgfortran
 	elif [ "${HPC_PACKAGE_TYPE}" == "deb" ]
 	then
-	    echo "${HPC_PREFIX}/opt/gcc-${ARM_GCC_VERSION}_Generic-AArch64_Ubuntu-${S_VERSION_ID}.04_aarch64-linux/lib64/" > /tmp/libgfortran.conf
+	    ld_conf_dir="${HPC_PREFIX}/opt/gcc-${ARM_GCC_VERSION}_Generic-AArch64_Ubuntu-${S_VERSION_ID}.04_aarch64-linux/lib64/"; ld_conf_name=libgfortran
 	fi
-        sudo mv /tmp/libgfortran.conf /etc/ld.so.conf.d/
-        sudo ldconfig > /dev/null 2>&1 
+        install_ld_conf "${ld_conf_name}" "${ld_conf_dir}"
     elif [ "${HPC_COMPILER}" == "amdclang" ]
     then
-	echo "${HPC_PREFIX}/opt/aocc-compiler-${AMD_COMPILER_VERSION}/lib" > /tmp/libomp.conf
-	sudo mv /tmp/libomp.conf /etc/ld.so.conf.d/
-	sudo ldconfig > /dev/null 2>&1 
+	ld_conf_dir="${HPC_PREFIX}/opt/aocc-compiler-${AMD_COMPILER_VERSION}/lib"; ld_conf_name=libomp
+	install_ld_conf "${ld_conf_name}" "${ld_conf_dir}"
     fi
 }
 
@@ -412,10 +418,10 @@ case ${HPC_COMPILER} in
 	export MANPATH=:${HPC_PREFIX}/opt/gnu/share/man${MANPATH}
 	if [ "$(arch)" == "aarch64" ]
 	then
-	    export HPC_CFLAGS="-Ofast -mcpu=native"
-	    export HPC_CXXFLAGS="-Ofast -mcpu=native"
-	    export HPC_FCFLAGS="-Ofast -mcpu=native"
-	    export HPC_FFLAGS="-Ofast -mcpu=native"
+	    export HPC_CFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_CXXFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_FCFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_FFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
 	else
 	    export HPC_CFLAGS="-Ofast -march=native"
 	    export HPC_CXXFLAGS="-Ofast -march=native"
@@ -433,17 +439,17 @@ case ${HPC_COMPILER} in
     "armgcc")
         source /etc/profile.d/modules.sh
         #module load mpi/openmpi-${SARCH}
-        export MODULEPATH=${MODULEPATH}:${HPC_PREFIX}/opt/modulefiles
+        export MODULEPATH=${HPC_PREFIX}/opt/modulefiles:${MODULEPATH}
         module load gnu/$(ls ${HPC_PREFIX}/opt/modulefiles/gnu)
         module load armpl/$(ls ${HPC_PREFIX}/opt/moduledeps/gnu/[0-9.]*/armpl)
         #module load $(ls ${HPC_PREFIX}/opt/moduledeps/gnu/[0-9.]*/armpl/[0-9.]*)
         export HPC_TARGET=$(gcc -dumpmachine)
 	if [ "$(arch)" == "aarch64" ]
 	then
-	    export HPC_CFLAGS="-Ofast -mcpu=native"
-	    export HPC_CXXFLAGS="-Ofast -mcpu=native"
-	    export HPC_FCFLAGS="-Ofast -mcpu=native"
-	    export HPC_FFLAGS="-Ofast -mcpu=native"
+	    export HPC_CFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_CXXFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_FCFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	    export HPC_FFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
 	else
 	    export HPC_CFLAGS="-Ofast -march=native"
 	    export HPC_CXXFLAGS="-Ofast -march=native"
@@ -461,7 +467,7 @@ case ${HPC_COMPILER} in
     "armclang")
         source /etc/profile.d/modules.sh
         #module load mpi/openmpi-${SARCH}
-        export MODULEPATH=${MODULEPATH}:${HPC_PREFIX}/opt/modulefiles
+        export MODULEPATH=${HPC_PREFIX}/opt/modulefiles:${MODULEPATH}
 	module load acfl/$(ls ${HPC_PREFIX}/opt/modulefiles/acfl)
 	module load armpl/$(ls ${HPC_PREFIX}/opt/moduledeps/acfl/[0-9.]*/armpl)
         export HPC_TARGET=$(armclang -dumpmachine)
@@ -475,10 +481,10 @@ case ${HPC_COMPILER} in
 	sysgcc_lib_search_loc="/usr/lib/gcc/${HPC_HOST_TARGET}"
 
 
-	export HPC_CFLAGS="-Ofast -mcpu=native"
-	export HPC_CXXFLAGS="-Ofast -mcpu=native"
-	export HPC_FCFLAGS="-Ofast -mcpu=native"
-	export HPC_FFLAGS="-Ofast -mcpu=native"
+	export HPC_CFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	export HPC_CXXFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	export HPC_FCFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
+	export HPC_FFLAGS="-Ofast -mcpu=${HPC_CPU_TARGET:-native}"
 	export HPC_LDFLAGS="-L${ARMPL_DIR}/lib -armpl=${PROG_MODEL} -lamath -lm -lastring"
 
 	export HPC_LLIBS="-L${ARMPL_DIR}/lib -armpl=${PROG_MODEL} -lamath -lm -lastring"
@@ -574,4 +580,7 @@ then
 fi
 
 export LD_LIBRARY_PATH=${LIBRARY_PATH}:${LD_LIBRARY_PATH}
+# Keep only absolute entries: an empty entry (from appending to an unset variable) or a relative
+# one makes the loader search the current directory, which is often a shared job directory.
+export LD_LIBRARY_PATH=$(printf '%s' "${LD_LIBRARY_PATH}" | tr ':' '\n' | grep '^/' | paste -sd: -)
 export HPC_ENV_SET="yes"
