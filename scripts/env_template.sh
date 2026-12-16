@@ -104,6 +104,8 @@ if [ -d /opt/amazon/efa ]
 then
     export LD_LIBRARY_PATH=/opt/amazon/efa/lib64:${LD_LIBRARY_PATH}
 fi
-
+# Keep only absolute entries: an empty entry (from appending to an unset variable) or a relative
+# one makes the loader search the current directory, which is often a shared job directory.
+export LD_LIBRARY_PATH=$(printf '%s' "${LD_LIBRARY_PATH}" | tr ':' '\n' | grep '^/' | paste -sd: -)
 export OMP_STACKSIZE=512M
 #export KMP_STACKSIZE=512M

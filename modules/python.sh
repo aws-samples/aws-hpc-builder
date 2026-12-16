@@ -54,7 +54,7 @@ download_python() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://www.python.org/ftp/python/${PYTHON_VERSION}/${PYTHON_SRC}"
+	    curl --retry 3 -JLO "https://www.python.org/ftp/python/${PYTHON_VERSION}/${PYTHON_SRC}"
 	    return $?
        	fi
     fi

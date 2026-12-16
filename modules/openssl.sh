@@ -56,7 +56,7 @@ download_openssl() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/openssl/openssl/archive/refs/tags/openssl-${OPENSSL_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/openssl/openssl/archive/refs/tags/openssl-${OPENSSL_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

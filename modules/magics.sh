@@ -57,7 +57,7 @@ download_magics() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/ecmwf/magics/archive/refs/tags/${MAGICS_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/ecmwf/magics/archive/refs/tags/${MAGICS_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

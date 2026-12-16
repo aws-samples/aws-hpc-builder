@@ -50,6 +50,7 @@ download_metis() {
     echo "zzz *** $(date) *** Downloading source code ${METIS_SRC}"
     if [ "${METIS_VERSION}" == "git" ]
     then
+	unpinned_allowed git || { echo "ERROR: METIS_VERSION=git clones an unpinned tree; add git to HPC_UNPINNED_SOURCES"; return 1; }
 	git clone https://github.com/KarypisLab/METIS.git
 	return $?
     else
@@ -57,8 +58,8 @@ download_metis() {
        	then
             return
 	else
-	    #curl --retry 3 -JLOk "https://github.com/KarypisLab/METIS/archive/refs/tags/v${METIS_VERSION}.tar.gz"
-	    curl --retry 3 -JLOk "http://glaros.dtc.umn.edu/gkhome/fetch/sw/metis/metis-${METIS_VERSION}.tar.gz"
+	    #curl --retry 3 -JLO "https://github.com/KarypisLab/METIS/archive/refs/tags/v${METIS_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "http://glaros.dtc.umn.edu/gkhome/fetch/sw/metis/metis-${METIS_VERSION}.tar.gz"
 	    return $?
        	fi
     fi
@@ -72,6 +73,9 @@ install_metis()
 	mv METIS METIS-${METIS_VERSION}
     else
 	sudo rm -rf ${METIS_SRC%.tar.gz}
+	# only available over plain http/ftp: build it only with a sha256 pin in modules/sources.lock,
+	# or with its file name in HPC_UNPINNED_SOURCES
+	verify_sources "${METIS_SRC}" || exit 1
 	tar xf ${METIS_SRC}
     fi
 

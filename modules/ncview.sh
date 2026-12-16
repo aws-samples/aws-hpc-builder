@@ -10,7 +10,7 @@ install_sys_dependency_for_ncview()
 {
     case ${S_VERSION_ID} in
 	7)
-	    sudo yum -y update
+	    hpc_system_update
 	    case  "${S_NAME}" in
 		"Alibaba Cloud Linux (Aliyun Linux)"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
 		    sudo yum -y install libXaw-devel udunits2-devel xorg-x11-fonts-ISO8859-14-75dpi xorg-x11-fonts-ISO8859-14-100dpi
@@ -21,8 +21,7 @@ install_sys_dependency_for_ncview()
 	    esac
 	    ;;
 	8)
-	    sudo $(dnf check-release-update 2>&1 | grep "dnf update --releasever" | tail -n1) -y 2> /dev/null
-	    sudo dnf -y update
+	    hpc_system_update
 	    sudo dnf -y install libXaw-devel udunits2-devel xorg-x11-fonts-ISO8859-14-75dpi xorg-x11-fonts-ISO8859-14-100dpi
 	    case  "${S_NAME}" in
 		"Alibaba Cloud Linux"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
@@ -49,7 +48,7 @@ download_ncview()
     then
         return
     else
-	curl --retry 3 -JLOk "ftp://cirrus.ucsd.edu/pub/ncview/ncview-${NCVIEW_VERSION}.tar.gz"
+	curl --retry 3 -JLO "ftp://cirrus.ucsd.edu/pub/ncview/ncview-${NCVIEW_VERSION}.tar.gz"
 	return $?
     fi
 }
@@ -58,6 +57,9 @@ install_ncview()
 {
     echo "zzz *** $(date) *** Build ${NCVIEW_SRC%.tar.gz}"
     sudo rm -rf "${NCVIEW_SRC%.tar.gz}"
+    # only available over plain http/ftp: build it only with a sha256 pin in modules/sources.lock,
+    # or with its file name in HPC_UNPINNED_SOURCES
+    verify_sources "${NCVIEW_SRC}" || exit 1
     tar xf "${NCVIEW_SRC}"
     cd "${NCVIEW_SRC%.tar.gz}"
     export PREFIX=${HPC_PREFIX}/${HPC_COMPILER}/${HPC_MPI}

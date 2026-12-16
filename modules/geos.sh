@@ -54,7 +54,7 @@ download_geos() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://download.osgeo.org/geos/geos-${GEOS_VERSION}.tar.bz2"
+	    curl --retry 3 -JLO "https://download.osgeo.org/geos/geos-${GEOS_VERSION}.tar.bz2"
 	    return $?
        	fi
     fi

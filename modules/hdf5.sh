@@ -11,7 +11,7 @@ install_sys_dependency_for_hdf5()
 {
     case ${S_VERSION_ID} in
 	7)
-	    sudo yum -y update
+	    hpc_system_update
 	    case "${S_NAME}" in
 		"Alibaba Cloud Linux (Aliyun Linux)"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
 		    return
@@ -22,8 +22,7 @@ install_sys_dependency_for_hdf5()
 	    esac
 	    ;;
 	8)
-	    sudo $(dnf check-release-update 2>&1 | grep "dnf update --releasever" | tail -n1) -y 2> /dev/null
-	    sudo dnf -y update
+	    hpc_system_update
 	    case  "${S_NAME}" in
 		"Alibaba Cloud Linux"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
 		    return
@@ -48,8 +47,8 @@ download_hdf5()
     then
         return
     else
-	#curl --retry 3 -JLOk "https://support.hdfgroup.org/ftp/HDF5/releases/hdf5-${HDF5_VERSION%.*}/hdf5-${HDF5_VERSION}/src/hdf5-${HDF5_VERSION}.tar.gz"
-	curl --retry 3 -JLOk "https://github.com/HDFGroup/hdf5/archive/refs/tags/hdf5_${HDF5_VERSION}.tar.gz"
+	#curl --retry 3 -JLO "https://support.hdfgroup.org/ftp/HDF5/releases/hdf5-${HDF5_VERSION%.*}/hdf5-${HDF5_VERSION}/src/hdf5-${HDF5_VERSION}.tar.gz"
+	curl --retry 3 -JLO "https://github.com/HDFGroup/hdf5/archive/refs/tags/hdf5_${HDF5_VERSION}.tar.gz"
 	return $?
     fi
 }
@@ -58,6 +57,7 @@ install_hdf5()
 {
     echo "zzz *** $(date) *** Build ${HDF5_SRC%.tar.gz}"
     sudo rm -rf "${HDF5_SRC%.tar.gz}" ${HDF5_SRC%.tar.gz}-build
+    verify_sources "${HDF5_SRC}" || exit 1
     tar xf "${HDF5_SRC}"
 
     if [ -f ../patch/hdf5/hdf5-${JASPER_VERSION}.patch ]

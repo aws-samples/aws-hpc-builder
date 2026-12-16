@@ -10,7 +10,7 @@ install_sys_dependency_for_netcdf_fortran()
 {
     case ${S_VERSION_ID} in
 	7)
-	    sudo yum -y update
+	    hpc_system_update
 	    case  "${S_NAME}" in
 		"Alibaba Cloud Linux (Aliyun Linux)"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
 		    return
@@ -21,8 +21,7 @@ install_sys_dependency_for_netcdf_fortran()
 	    esac
 	    ;;
 	8)
-	    sudo $(dnf check-release-update 2>&1 | grep "dnf update --releasever" | tail -n1) -y 2> /dev/null
-	    sudo dnf -y update
+	    hpc_system_update
 	    case  "${S_NAME}" in
 		"Alibaba Cloud Linux"|"Oracle Linux Server"|"Red Hat Enterprise Linux Server"|"CentOS Linux")
 		    return
@@ -46,7 +45,7 @@ download_netcdf_fortran() {
     then
 	return
     else
-	curl --retry 3 -JLOk "https://github.com/Unidata/netcdf-fortran/archive/refs/tags/v${NETCDF_FORTRAN_VERSION}.tar.gz"
+	curl --retry 3 -JLO "https://github.com/Unidata/netcdf-fortran/archive/refs/tags/v${NETCDF_FORTRAN_VERSION}.tar.gz"
 	return $?
     fi
 }
@@ -55,6 +54,7 @@ install_netcdf_fortran()
 {
     echo "zzz *** $(date) *** Build ${NETCDF_FORTRAN_SRC%.tar.gz}"
     sudo rm -rf "${NETCDF_FORTRAN_SRC%.tar.gz}" "${NETCDF_FORTRAN_SRC%.tar.gz}-build"
+    verify_sources "${NETCDF_FORTRAN_SRC}" || exit 1
     tar xf "${NETCDF_FORTRAN_SRC}"
 
     if [ -f ../patch/netcdf-fortran/netcdf-fortran-${NETCDF_FORTRAN_VERSION}.patch ]

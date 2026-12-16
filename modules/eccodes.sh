@@ -54,7 +54,7 @@ download_eccodes() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://github.com/ecmwf/eccodes/archive/refs/tags/${ECCODES_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://github.com/ecmwf/eccodes/archive/refs/tags/${ECCODES_VERSION}.tar.gz"
 	    return $?
        	fi
     fi

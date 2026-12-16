@@ -54,7 +54,7 @@ download_ccmio() {
        	then
             return
 	else
-	    curl --retry 3 -JLOk "https://nchc.dl.sourceforge.net/project/foam-extend/ThirdParty/libccmio-${CCMIO_VERSION}.tar.gz"
+	    curl --retry 3 -JLO "https://nchc.dl.sourceforge.net/project/foam-extend/ThirdParty/libccmio-${CCMIO_VERSION}.tar.gz"
 	    return $?
        	fi
     fi
@@ -73,8 +73,8 @@ install_ccmio()
 
     cd ${CCMIO_SRC%.tar.gz}
 
-    wget 'http://git.savannah.gnu.org/gitweb/?p=config.git;a=blob_plain;f=config.guess;hb=HEAD' -O 'config/config.guess'
-    wget 'http://git.savannah.gnu.org/gitweb/?p=config.git;a=blob_plain;f=config.sub;hb=HEAD' -O 'config/config.sub'
+    wget 'https://git.savannah.gnu.org/gitweb/?p=config.git;a=blob_plain;f=config.guess;hb=HEAD' -O 'config/config.guess'
+    wget 'https://git.savannah.gnu.org/gitweb/?p=config.git;a=blob_plain;f=config.sub;hb=HEAD' -O 'config/config.sub'
 
     if [ -f ../../patch/ccmio/ccmio-${CCMIO_VERSION}.patch ]
     then

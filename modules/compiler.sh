@@ -201,7 +201,7 @@ install_sys_dependency_for_compiler()
     # packages for install Intel OneAPI compiler and toolchains
     case ${S_VERSION_ID} in
 	7)
-	    sudo yum -y update
+	    hpc_system_update
 	    #sudo yum -y install hdf5-devel zlib-devel libcurl-devel cmake3 m4 openmpi-devel libxml2-devel libtirpc-devel bzip2-devel jasper-devel libpng-devel zlib-devel libjpeg-turbo-devel tmux patch git
 	    sudo yum -y install \
 		gcc gcc-c++ gcc-gfortran make bison flex gmp-devel libmpc-devel mpfr-devel texinfo \
@@ -230,8 +230,7 @@ install_sys_dependency_for_compiler()
 	    # packages for build wrf
 	    # packages for build wps
 	    # packages for install Intel OneAPI compiler and toolchains
-	    sudo $(dnf check-release-update 2>&1 | grep "dnf update --releasever" | tail -n1) -y 2> /dev/null
-	    sudo dnf -y update
+	    hpc_system_update
 	    sudo dnf -y install \
 		gcc gcc-c++ gcc-gfortran make bison flex gmp-devel libmpc-devel mpfr-devel texinfo isl-devel \
 		ninja-build \
@@ -275,7 +274,7 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk "https://developer.arm.com/-/media/Files/downloads/hpc/arm-compiler-for-linux/$(echo ${ARM_COMPILER_VERSION} | tr '.' '-')/${ARM_COMPILER_SRC}"
+		curl --retry 3 -JLO "https://developer.arm.com/-/media/Files/downloads/hpc/arm-compiler-for-linux/$(echo ${ARM_COMPILER_VERSION} | tr '.' '-')/${ARM_COMPILER_SRC}"
 		return $?
 	    fi
 	    ;;
@@ -290,8 +289,8 @@ download_compiler() {
 
 	    if [ ! -f ${INTEL_COMPILER_SRC} ]
             then
-		#curl --retry 3 -JLOk "${INTEL_DOWNLOAD_BASE_URL}/${INTEL_COMPILER_DL_ID}/${INTEL_COMPILER_SRC}"
-		curl --retry 3 -JLOk "https://aws-hpc-builder.s3.amazonaws.com/project/src/${INTEL_COMPILER_SRC}"
+		#curl --retry 3 -JLO "${INTEL_DOWNLOAD_BASE_URL}/${INTEL_COMPILER_DL_ID}/${INTEL_COMPILER_SRC}"
+		curl --retry 3 -JLO "https://aws-hpc-builder.s3.amazonaws.com/project/src/${INTEL_COMPILER_SRC}"
 		result=$?
 		if [ ${result} -ne 0 ]
 		then
@@ -302,8 +301,8 @@ download_compiler() {
 	    then
 		return
 	    else
-		#curl --retry 3 -JLOk "${INTEL_DOWNLOAD_BASE_URL}/${INTEL_HPC_COMPILER_DL_ID}/${INTEL_HPC_COMPILER_SRC}"
-		curl --retry 3 -JLOk "https://aws-hpc-builder.s3.amazonaws.com/project/src/${INTEL_HPC_COMPILER_SRC}"
+		#curl --retry 3 -JLO "${INTEL_DOWNLOAD_BASE_URL}/${INTEL_HPC_COMPILER_DL_ID}/${INTEL_HPC_COMPILER_SRC}"
+		curl --retry 3 -JLO "https://aws-hpc-builder.s3.amazonaws.com/project/src/${INTEL_HPC_COMPILER_SRC}"
 		return $?
 	    fi
 	    ;;
@@ -311,9 +310,9 @@ download_compiler() {
 	    if [ ! -f ${AMD_COMPILER_SRC} ]
 	    then
 		# <= 4.0.0
-		#curl -JLOk https://download.amd.com/developer/eula/aocc-compiler/${AMD_COMPILER_SRC}
+		#curl -JLO https://download.amd.com/developer/eula/aocc-compiler/${AMD_COMPILER_SRC}
 		# 4.1.0
-		curl --retry 3 -JLOk https://download.amd.com/developer/eula/aocc/aocc-$(echo ${AMD_COMPILER_VERSION} | awk -F'.' '{print $1"-"$2}')/${AMD_COMPILER_SRC}
+		curl --retry 3 -JLO https://download.amd.com/developer/eula/aocc/aocc-$(echo ${AMD_COMPILER_VERSION} | awk -F'.' '{print $1"-"$2}')/${AMD_COMPILER_SRC}
 		result=$?
 		if [ ${result} -ne 0 ]
 		then
@@ -324,14 +323,14 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk https://download.amd.com/developer/eula/aocl/aocl-$(echo ${AMD_AOCL_VERSION} | awk -F'.' '{print $1"-"$2}')/${AMD_AOCL_SRC}
+		curl --retry 3 -JLO https://download.amd.com/developer/eula/aocl/aocl-$(echo ${AMD_AOCL_VERSION} | awk -F'.' '{print $1"-"$2}')/${AMD_AOCL_SRC}
 		return $?
 	    fi
 	    ;;
 	"gcc")
 	    if [ ! -f ${BINUTILS_SRC} ]
 	    then
-		curl --retry 3 -JLOk "https://ftp.gnu.org/gnu/binutils/${BINUTILS_SRC}"
+		curl --retry 3 -JLO "https://ftp.gnu.org/gnu/binutils/${BINUTILS_SRC}"
 		result=$?
 		if [ ${result} -ne 0 ]
 		then
@@ -340,7 +339,7 @@ download_compiler() {
 	    fi
 	    if [ ! -f ${ELFUTILS_SRC} ]
 	    then
-		curl --retry 3 -JLOk "https://sourceware.org/elfutils/ftp/${ELFUTILS_VERSION}/${ELFUTILS_SRC}"
+		curl --retry 3 -JLO "https://sourceware.org/elfutils/ftp/${ELFUTILS_VERSION}/${ELFUTILS_SRC}"
 		result=$?
 		if [ ${result} -ne 0 ]
 		then
@@ -351,7 +350,7 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk "https://ftp.gnu.org/gnu/gcc/gcc-${GCC_VERSION}/${GCC_SRC}"
+		curl --retry 3 -JLO "https://ftp.gnu.org/gnu/gcc/gcc-${GCC_VERSION}/${GCC_SRC}"
 		return $?
 	    fi
 	    ;;
@@ -360,7 +359,7 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk "https://github.com/llvm/llvm-project/archive/refs/tags/${CLANG_SRC}"
+		curl --retry 3 -JLO "https://github.com/llvm/llvm-project/archive/refs/tags/${CLANG_SRC}"
 		return $?
 	    fi
 	    ;;
@@ -369,7 +368,7 @@ download_compiler() {
 	    then
 		return
 	    else
-		curl --retry 3 -JLOk https://developer.download.nvidia.com/hpc-sdk/${NVIDIA_COMPILER_VERSION}/${NVIDIA_COMPILER_SRC}
+		curl --retry 3 -JLO https://developer.download.nvidia.com/hpc-sdk/${NVIDIA_COMPILER_VERSION}/${NVIDIA_COMPILER_SRC}
 		return $?
 	    fi
 	    ;;
@@ -379,12 +378,90 @@ download_compiler() {
 
 install_arm_compiler()
 {
+    # Run the installer as a regular user. As root it registers RPM packages, and RPM keeps one
+    # install prefix per host: a second install into another PREFIX (or a reinstall) removes
+    # the first one, deleting a compiler that other stacks and nodes use from FSx, and leaves
+    # libtool archives that point at Arm's build paths. As a regular user it only unpacks the
+    # packages into the prefix and writes the right paths.
+    # the invoking user; SUDO_USER only matters when hpc_build.sh itself runs under sudo
+    local installer_user
+    if [ "$(id -u)" -ne 0 ]
+    then
+	installer_user=$(id -un)
+    else
+	installer_user=${SUDO_USER:-root}
+    fi
+    if [ "${installer_user}" == "root" ]
+    then
+	echo "ERROR: run hpc_build.sh as a regular user with sudo rights (for example ec2-user), not as root." 1>&2
+	echo "       The Arm Compiler for Linux installer registers RPM packages when it runs as root." 1>&2
+	exit 1
+    fi
     sudo rm -rf "${ARM_COMPILER_SRC%_aarch64.tar}"
+    verify_sources "${ARM_COMPILER_SRC}" || exit 1
     tar xf "${ARM_COMPILER_SRC}"
+    sudo chown -R ${installer_user} "${ARM_COMPILER_SRC%_aarch64.tar}"
+    # The installer writes into ${HPC_PREFIX}/opt as ${installer_user} (who has sudo rights for
+    # this build anyway; the directory stays 0755, so other users can read but not write it).
+    # Root then adopts the tree only if it holds no setuid/setgid files and nothing owned by
+    # another user.
+    sudo install -d -m 0755 ${HPC_PREFIX}/opt
+    sudo chown ${installer_user} ${HPC_PREFIX}/opt
     cd "${ARM_COMPILER_SRC%_aarch64.tar}"
-    sudo bash "${ARM_COMPILER_SRC%_aarch64.tar}.sh" -a -i ${HPC_PREFIX}/opt -f && \
+    sudo -u ${installer_user} bash "${ARM_COMPILER_SRC%_aarch64.tar}.sh" -a -i ${HPC_PREFIX}/opt -f && \
 	cd .. && \
 	sudo rm -rf "${ARM_COMPILER_SRC%_aarch64.tar}" || exit 1
+    local unexpected
+    unexpected=$(sudo find ${HPC_PREFIX}/opt -xdev \( -perm /6000 -o \( ! -user ${installer_user} ! -user root \) \) -print 2>/dev/null | head -n 5)
+    if [ -n "${unexpected}" ]
+    then
+	echo "ERROR: ${HPC_PREFIX}/opt has setuid/setgid files or files of other users after the Arm compiler install; not adopting it as root:" 1>&2
+	echo "${unexpected}" 1>&2
+	exit 1
+    fi
+    # the rest of the stack is installed by root
+    sudo chown -R root:root ${HPC_PREFIX}/opt
+    relocate_arm_compiler
+    check_arm_compiler_libtool
+}
+
+# Every libdir recorded in the compiler's libtool archives must exist, otherwise libtool fails
+# much later (for example while linking PnetCDF) with "is not a valid libtool archive".
+check_arm_compiler_libtool()
+{
+    local la dir bad=0
+    while read -r la
+    do
+	dir=$(sed -n "s/^libdir='\(.*\)'$/\1/p" "${la}")
+	if [ -n "${dir}" ] && [ ! -d "${dir}" ]
+	then
+	    echo "ERROR: ${la} points at a missing libdir ${dir}" 1>&2
+	    bad=1
+	fi
+    done < <(find ${HPC_PREFIX}/opt -name '*.la' -path '*gcc-*' 2>/dev/null)
+    [ ${bad} -eq 0 ] || exit 1
+}
+
+# Run as root, the Arm Compiler for Linux installer keeps its default prefix /opt/arm in the
+# modulefiles and libtool archives even with -i. "module load gnu" then puts a directory that
+# does not exist on PATH and every build silently falls back to the system gcc. Point those
+# text files at the real install directory.
+relocate_arm_compiler()
+{
+    # match the prefix itself, not names such as /opt/arm-linux-compiler in the HTML docs
+    local pattern='/opt/arm([^-_a-zA-Z0-9]|$)' stale
+    stale=$(sudo grep -rIlE "${pattern}" ${HPC_PREFIX}/opt 2>/dev/null)
+    if [ -n "${stale}" ]
+    then
+	echo "zzz *** $(date) *** Relocating $(echo "${stale}" | wc -l) Arm compiler files from /opt/arm to ${HPC_PREFIX}/opt"
+	echo "${stale}" | sed "s#^${HPC_PREFIX}/opt/#    #"
+	echo "${stale}" | sudo xargs -d '\n' sed -i -E "s#/opt/arm([^-_a-zA-Z0-9]|\$)#${HPC_PREFIX}/opt\1#g"
+    fi
+    if sudo grep -rIlE "${pattern}" ${HPC_PREFIX}/opt > /dev/null 2>&1
+    then
+	echo "ERROR: Arm compiler files under ${HPC_PREFIX}/opt still reference /opt/arm" 1>&2
+	exit 1
+    fi
 }
 
 install_intel_compiler()
@@ -468,7 +545,7 @@ build_cmake()
 {
     if [ ! -f ${CMAKE_SRC} ] && ([ ${S_VERSION_ID} -eq 7 ] || [ ${S_VERSION_ID} -eq 18 ])
     then
-	curl --retry 3 -JLOk https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_SRC}
+	curl --retry 3 -JLO https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_SRC}
 	result=$?
 	if [ ${result} -ne 0 ]
 	then
