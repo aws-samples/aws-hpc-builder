@@ -19,6 +19,14 @@ AMD_AOCL_VERSION=4.1.0
 BINUTILS_VERSION=2.39
 ELFUTILS_VERSION=0.187
 
+# Newer releases, checked 2026-12-16 (the defaults above are unchanged):
+#   GCC 16.2.0 (2026-08-07), 15.3.0, 14.4.0, 13.5.0
+#     https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.gz
+#   LLVM/Clang 23.1.8 (22.1.x is the previous series)
+#     https://github.com/llvm/llvm-project/archive/refs/tags/llvmorg-23.1.8.tar.gz
+#   binutils 2.45.1
+#     https://ftp.gnu.org/gnu/binutils/binutils-2.45.1.tar.gz
+
 # to build the packages in the smame host, the first part of the TARGET much compatible(identical)
 HPC_TARGET=$(arch)-bing-linux
 #HPC_HOST=$(gcc -dumpmachine)
@@ -62,7 +70,8 @@ INTEL_HPC_COMPILER_VERSION=2022.2.0.191
 INTEL_COMPILER_DL_ID=18673
 INTEL_HPC_COMPILER_DL_ID=18679
 #https://registrationcenter-download.intel.com/akdlm/irc_nas/18673/l_BaseKit_p_2022.2.0.262_offline.sh
-#https://registrationcenter-download.intel.com/akdlm/irc_nas/18679/l_BaseKit_p_2022.2.0.191_offline.sh
+#https://registrationcenter-download.intel.com/akdlm/irc_nas/18679/l_HPCKit_p_2022.2.0.191_offline.sh
+
 
 # Intel OneAPI 2022.3 
 # icc: remark #10441: The Intel(R) C++ Compiler Classic (ICC) is deprecated and will be removed from product release in the second half of 2023. The Intel(R) oneAPI DPC++/C++ Compiler (ICX) is the recommended compiler moving forward. Please transition to use this compiler. Use '-diag-disable=10441' to disable this message.
@@ -105,10 +114,38 @@ INTEL_HPC_COMPILER_DL_ID=18679
 #https://registrationcenter-download.intel.com/akdlm/IRC_NAS/7f096850-dc7b-4c35-90b5-36c12abd9eaa/l_HPCKit_p_2024.1.0.560_offline.sh
 
 
+# Intel oneAPI 2025.3.1 (January 2026, last release with separate Base and HPC kits)
+# The file names changed to intel-oneapi-{base,hpc}-toolkit-<ver>_offline.sh, so
+# INTEL_COMPILER_SRC / INTEL_HPC_COMPILER_SRC below (l_BaseKit_p_* / l_HPCKit_p_*) must be adjusted.
+#https://registrationcenter-download.intel.com/akdlm/IRC_NAS/6caa93ca-e10a-4cc5-b210-68f385feea9e/intel-oneapi-base-toolkit-2025.3.1.36_offline.sh
+#https://registrationcenter-download.intel.com/akdlm/IRC_NAS/f59a79aa-4a6e-46e8-a6c2-be04bb13f274/intel-oneapi-hpc-toolkit-2025.3.1.55_offline.sh
+# archive: https://www.intel.com/content/www/us/en/developer/articles/tool/oneapi-archive.html
+
+# Intel oneAPI 2026.2.0
+# Since 2026.0 the Base and HPC kits are one package, the Intel oneAPI Toolkit (one file instead of two).
+#https://registrationcenter-download.intel.com/akdlm/IRC_NAS/902d3dfc-ece4-4282-9a4a-48020ca454e6/intel-oneapi-toolkit-2026.2.0.667_offline.sh
+# https://www.intel.com/content/www/us/en/developer/tools/oneapi/oneapi-toolkit-download.html
+
 # ARM Compiler
 # https://developer.arm.com/downloads/-/arm-compiler-for-linux
 #
-# ARM Compiler 24.10
+# No Arm Compiler for Linux release after 24.10.1 was found. Its successor is
+# Arm Toolchain for Linux (ATfL, LLVM based, installed from Arm's dnf/apt repositories):
+#   23.1.0 (2026-09-10), 22.1.0 (2026-03), 21.1.1 (2025-10)
+#   https://github.com/arm/arm-toolchain/releases
+#   Amazon Linux 2023: https://developer.arm.com/packages/arm-toolchains/amazonlinux/al2023/
+#   Install guide:     https://support.arm.com/documentation/110477/231/Installation
+#
+# ARM Compiler 24.10.1
+#https://developer.arm.com/-/cdn-downloads/permalink/Arm-Compiler-for-Linux/Version_24.10.1/arm-compiler-for-linux_24.10.1_AmazonLinux-2023_aarch64.tar
+#https://developer.arm.com/-/cdn-downloads/permalink/Arm-Compiler-for-Linux/Version_24.10.1/arm-compiler-for-linux_24.10.1_AmazonLinux-2_aarch64.tar
+#https://developer.arm.com/-/cdn-downloads/permalink/Arm-Compiler-for-Linux/Version_24.10.1/arm-compiler-for-linux_24.10.1_RHEL-8_aarch64.tar
+#https://developer.arm.com/-/cdn-downloads/permalink/Arm-Compiler-for-Linux/Version_24.10.1/arm-compiler-for-linux_24.10.1_RHEL-9_aarch64.tar
+#https://developer.arm.com/-/cdn-downloads/permalink/Arm-Compiler-for-Linux/Version_24.10.1/arm-compiler-for-linux_24.10.1_SLES-15_aarch64.tar
+#https://developer.arm.com/-/cdn-downloads/permalink/Arm-Compiler-for-Linux/Version_24.10.1/arm-compiler-for-linux_24.10.1_Ubuntu-20.04_aarch64.tar
+#https://developer.arm.com/-/cdn-downloads/permalink/Arm-Compiler-for-Linux/Version_24.10.1/arm-compiler-for-linux_24.10.1_Ubuntu-22.04_aarch64.tar
+#
+# ARM Compiler 24.04
 #https://armkeil.blob.core.windows.net/developer/Files/downloads/hpc/arm-compiler-for-linux/24-04/arm-compiler-for-linux_24.04_AmazonLinux-2_aarch64.tar
 #https://armkeil.blob.core.windows.net/developer/Files/downloads/hpc/arm-compiler-for-linux/24-04/arm-compiler-for-linux_24.04_AmazonLinux-2023_aarch64.tar
 #https://armkeil.blob.core.windows.net/developer/Files/downloads/hpc/arm-compiler-for-linux/24-04/arm-compiler-for-linux_24.04_RHEL-7_aarch64.tar
@@ -144,6 +181,18 @@ INTEL_HPC_COMPILER_DL_ID=18679
 # https://developer.amd.com/amd-aocc/#downloads
 # https://developer.amd.com/amd-aocl/#downloads
 #
+# aocc/aocl 5.2.0/5.3.0 (latest)
+# https://download.amd.com/developer/eula/aocc/aocc-5-2/aocc-compiler-5.2.0.tar
+# https://download.amd.com/developer/eula/aocl/aocl-5-3/aocl-linux-aocc-5.3.0.tar.gz
+#
+# aocc/aocl 5.1.0/5.1.0
+# https://download.amd.com/developer/eula/aocc/aocc-5-1/aocc-compiler-5.1.0.tar
+# https://download.amd.com/developer/eula/aocl/aocl-5-1/aocl-linux-aocc-5.1.0.tar.gz
+#
+# aocc/aocl 5.0.0/5.0.0
+# https://download.amd.com/developer/eula/aocc/aocc-5-0/aocc-compiler-5.0.0.tar
+# https://download.amd.com/developer/eula/aocl/aocl-5-0/aocl-linux-aocc-5.0.0.tar.gz
+#
 # aocc/aocl 4.1.0/4.1.0
 # https://download.amd.com/developer/eula/aocc/aocc-4-1/aocc-compiler-4.1.0.tar
 # https://download.amd.com/developer/eula/aocl/aocl-4-1/aocl-linux-aocc-4.1.0.tar.gz
@@ -157,6 +206,11 @@ INTEL_HPC_COMPILER_DL_ID=18679
 # https://download.amd.com/developer/eula/aocl/aocl-3-2/aocl-linux-aocc-3.2.0.tar.gz
 
 # NVIDIA HPC SDK
+# 26.11 (CUDA 13.4)
+# https://developer.download.nvidia.com/hpc-sdk/26.11/nvhpc_2026_2611_Linux_aarch64_cuda_13.4.tar.gz
+# https://developer.download.nvidia.com/hpc-sdk/26.11/nvhpc_2026_2611_Linux_x86_64_cuda_13.4.tar.gz
+# https://developer.nvidia.com/hpc-sdk/downloads
+#
 # 23.3
 # https://developer.download.nvidia.com/hpc-sdk/23.3/nvhpc_2023_233_Linux_aarch64_cuda_12.0.tar.gz
 #
